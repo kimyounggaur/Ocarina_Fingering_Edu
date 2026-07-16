@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
+    "build:vercel": "next build",
     "start": "vinext start",
     "charts": "node build_charts.mjs",
     "verify": "npm run charts && node dump_skeleton.mjs > skeleton.json && python verify_hand.py && node verify_outputs.mjs",

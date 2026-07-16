@@ -15,15 +15,19 @@ import {
 type Note = (typeof notesJson)[number];
 type SkinTone = "basic" | "deep" | "light";
 type Scene = ReturnType<typeof applyNote>;
+type RenderOptions = { ghost?: boolean; skin?: SkinTone; prefix?: string };
+type RenderSvg = (note: Note, opts: RenderOptions, scene?: Scene) => string;
 
 const NOTES = notesJson as Note[];
 const NATURAL_MIDIS = new Set([69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86, 88]);
 const KEY_MAP = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"];
+const renderFront = renderFrontSVG as unknown as RenderSvg;
+const renderBack = renderBackSVG as unknown as RenderSvg;
 
 function buildSvgPair(note: Note, scene: Scene, ghost: boolean, skin: SkinTone) {
   return {
-    front: renderFrontSVG(note, { ghost, skin, prefix: `app-${note.id}-front` }, scene),
-    back: renderBackSVG(note, { ghost, skin, prefix: `app-${note.id}-back` }, scene),
+    front: renderFront(note, { ghost, skin, prefix: `app-${note.id}-front` }, scene),
+    back: renderBack(note, { ghost, skin, prefix: `app-${note.id}-back` }, scene),
   };
 }
 
