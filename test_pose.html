@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>Real hand pose test</title><style>body{margin:0;background:#FAF6EF;color:#2B2B2B;font-family:Pretendard,"Noto Sans KR",sans-serif}header{position:sticky;top:0;z-index:2;display:flex;gap:14px;align-items:center;padding:14px 20px;background:#fff;border-bottom:1px solid #ECE4D6}main{display:grid;grid-template-columns:2fr 1fr;gap:20px;padding:20px}.panel{background:#fff;border:1px solid #ECE4D6;border-radius:18px;padding:14px}.panel svg{width:100%;height:auto}@media(max-width:700px){main{grid-template-columns:1fr}}</style></head>
+<body><header><label>음 <select id="note"></select></label><label><input id="ghost" type="checkbox"> 고스트</label><label>피부톤 <select id="skin"><option value="basic">기본</option><option value="deep">딥</option><option value="light">라이트</option></select></label></header><main><section class="panel" id="front"></section><section class="panel" id="back"></section></main><script type="module">
+  import { renderFrontSVG, renderBackSVG } from "./src/hand.js";
+  const notes = await (await fetch("./src/notes.json")).json();
+  const select = document.querySelector("#note");
+  select.innerHTML = notes.map((note) => `<option value="${note.id}">${note.name} · ${note.pitch}</option>`).join("");
+  select.value = "do";
+  const draw = () => { const note = notes.find((item) => item.id === select.value); const opts = {ghost:document.querySelector("#ghost").checked,skin:document.querySelector("#skin").value,prefix:`pose-${note.id}`}; document.querySelector("#front").innerHTML=renderFrontSVG(note,opts);document.querySelector("#back").innerHTML=renderBackSVG(note,opts); };
+  document.querySelectorAll("select,input").forEach((control) => control.addEventListener("change", draw)); draw();
+</script></body></html>

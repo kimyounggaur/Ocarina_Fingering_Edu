@@ -1,0 +1,357 @@
+{
+  "version": 2,
+  "hands": {
+    "front": {
+      "left": {
+        "wrist": {
+          "x": 360,
+          "y": -150
+        },
+        "bend": -1,
+        "fingers": [
+          {
+            "id": "L2",
+            "hole": {
+              "x": 487,
+              "y": 118,
+              "r": 18
+            },
+            "mcp": {
+              "x": 497,
+              "y": -22
+            },
+            "L1": 82,
+            "L2": 68,
+            "wBase": 44,
+            "wTip": 40,
+            "side": "L"
+          },
+          {
+            "id": "L3",
+            "hole": {
+              "x": 402,
+              "y": 114,
+              "r": 19
+            },
+            "mcp": {
+              "x": 398,
+              "y": -41
+            },
+            "L1": 90,
+            "L2": 75,
+            "wBase": 46,
+            "wTip": 42,
+            "side": "L"
+          },
+          {
+            "id": "L4",
+            "hole": {
+              "x": 315,
+              "y": 126,
+              "r": 17
+            },
+            "mcp": {
+              "x": 305,
+              "y": -20
+            },
+            "L1": 85,
+            "L2": 70,
+            "wBase": 42,
+            "wTip": 38,
+            "side": "L"
+          },
+          {
+            "id": "L5",
+            "hole": {
+              "x": 228,
+              "y": 150,
+              "r": 13
+            },
+            "mcp": {
+              "x": 214,
+              "y": 37
+            },
+            "L1": 66,
+            "L2": 54,
+            "wBase": 34,
+            "wTip": 30,
+            "side": "L"
+          }
+        ]
+      },
+      "right": {
+        "wrist": {
+          "x": 700,
+          "y": 470
+        },
+        "bend": 1,
+        "fingers": [
+          {
+            "id": "R2",
+            "hole": {
+              "x": 582,
+              "y": 178,
+              "r": 19
+            },
+            "mcp": {
+              "x": 566,
+              "y": 319
+            },
+            "L1": 82,
+            "L2": 68,
+            "wBase": 46,
+            "wTip": 42,
+            "side": "R"
+          },
+          {
+            "id": "R3",
+            "hole": {
+              "x": 660,
+              "y": 190,
+              "r": 18
+            },
+            "mcp": {
+              "x": 652,
+              "y": 345
+            },
+            "L1": 90,
+            "L2": 75,
+            "wBase": 46,
+            "wTip": 40,
+            "side": "R"
+          },
+          {
+            "id": "R4",
+            "hole": {
+              "x": 732,
+              "y": 200,
+              "r": 15
+            },
+            "mcp": {
+              "x": 742,
+              "y": 346
+            },
+            "L1": 85,
+            "L2": 70,
+            "wBase": 42,
+            "wTip": 34,
+            "side": "R"
+          },
+          {
+            "id": "R5",
+            "hole": {
+              "x": 796,
+              "y": 206,
+              "r": 13
+            },
+            "mcp": {
+              "x": 808,
+              "y": 319
+            },
+            "L1": 66,
+            "L2": 54,
+            "wBase": 34,
+            "wTip": 30,
+            "side": "R"
+          }
+        ]
+      }
+    },
+    "back": {
+      "LT": {
+        "id": "LT",
+        "hole": {
+          "x": 606,
+          "y": 172,
+          "r": 21
+        },
+        "mcp": {
+          "x": 598,
+          "y": 332
+        },
+        "L1": 95,
+        "L2": 75,
+        "wBase": 52,
+        "wTip": 46,
+        "side": "L",
+        "bend": 1,
+        "wrist": {
+          "x": 622,
+          "y": 510
+        }
+      },
+      "RT": {
+        "id": "RT",
+        "hole": {
+          "x": 360,
+          "y": 224,
+          "r": 19
+        },
+        "mcp": {
+          "x": 348,
+          "y": 384
+        },
+        "L1": 95,
+        "L2": 75,
+        "wBase": 50,
+        "wTip": 42,
+        "side": "R",
+        "bend": -1,
+        "wrist": {
+          "x": 326,
+          "y": 535
+        }
+      }
+    }
+  },
+  "holes": {
+    "L5": {
+      "id": "L5",
+      "x": 228,
+      "y": 150,
+      "r": 13,
+      "side": "L",
+      "view": "front"
+    },
+    "L4": {
+      "id": "L4",
+      "x": 315,
+      "y": 126,
+      "r": 17,
+      "side": "L",
+      "view": "front"
+    },
+    "L3": {
+      "id": "L3",
+      "x": 402,
+      "y": 114,
+      "r": 19,
+      "side": "L",
+      "view": "front"
+    },
+    "L2": {
+      "id": "L2",
+      "x": 487,
+      "y": 118,
+      "r": 18,
+      "side": "L",
+      "view": "front"
+    },
+    "LS": {
+      "id": "LS",
+      "x": 516,
+      "y": 166,
+      "r": 8,
+      "side": "L",
+      "view": "front",
+      "owner": "L2"
+    },
+    "R2": {
+      "id": "R2",
+      "x": 582,
+      "y": 178,
+      "r": 19,
+      "side": "R",
+      "view": "front"
+    },
+    "R3": {
+      "id": "R3",
+      "x": 660,
+      "y": 190,
+      "r": 18,
+      "side": "R",
+      "view": "front"
+    },
+    "R4": {
+      "id": "R4",
+      "x": 732,
+      "y": 200,
+      "r": 15,
+      "side": "R",
+      "view": "front"
+    },
+    "R5": {
+      "id": "R5",
+      "x": 796,
+      "y": 206,
+      "r": 13,
+      "side": "R",
+      "view": "front"
+    },
+    "RS": {
+      "id": "RS",
+      "x": 765,
+      "y": 242,
+      "r": 8,
+      "side": "R",
+      "view": "front",
+      "owner": "R5"
+    },
+    "LT": {
+      "id": "LT",
+      "x": 606,
+      "y": 172,
+      "r": 21,
+      "side": "L",
+      "view": "back"
+    },
+    "RT": {
+      "id": "RT",
+      "x": 360,
+      "y": 224,
+      "r": 19,
+      "side": "R",
+      "view": "back"
+    }
+  },
+  "stripOrder": [
+    "LT",
+    "RT",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "LS",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "RS"
+  ],
+  "auxiliaryByFinger": {
+    "L2": "LS",
+    "R5": "RS"
+  },
+  "poseRules": {
+    "upClearance": 6,
+    "upHoleFactor": 1,
+    "upFanDegreesByFinger": {
+      "L2": 10,
+      "R2": 11,
+      "LT": 10
+    },
+    "slidAdvance": 7,
+    "maxReachRatio": 0.98,
+    "outwardBendIds": [
+      "R5"
+    ],
+    "pipBulge": 1.08,
+    "sampleCount": 12,
+    "pressDuration": 190,
+    "releaseDuration": 160
+  },
+  "contact": {
+    "padExtra": 3,
+    "padYScale": 0.85,
+    "minimumHoleMargin": 2,
+    "bridgeExtra": 14,
+    "bridgeYScale": 0.42,
+    "bridgeHoleMargin": 8
+  },
+  "songHole": {
+    "x": 660,
+    "y": 268,
+    "rx": 26,
+    "ry": 12
+  }
+}

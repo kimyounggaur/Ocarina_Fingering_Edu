@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>Real hand skin test</title><style>body{margin:0;background:#FAF6EF;font-family:sans-serif}main{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px}.panel{background:#fff;border:1px solid #ECE4D6;border-radius:18px;padding:16px}.panel svg{width:100%;height:auto}</style></head>
+<body><main id="root"></main><script type="module">
+  import { applyNote, renderFrontSVG, renderBackSVG } from "./src/hand.js";
+  const notes = await (await fetch("./src/notes.json")).json();
+  const note = notes.find((item) => item.id === "lowLa");
+  const scene = applyNote(note);
+  document.querySelector("#root").innerHTML = `<section class="panel"><h1>앞면 · 전원 DOWN</h1>${renderFrontSVG(note, {prefix:"skin-test"}, scene)}</section><section class="panel"><h1>뒷면 · 엄지 DOWN</h1>${renderBackSVG(note, {prefix:"thumb-test"}, scene)}</section>`;
+</script></body></html>
