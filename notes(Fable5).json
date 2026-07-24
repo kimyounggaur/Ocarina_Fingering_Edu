@@ -1,0 +1,296 @@
+[
+ {
+  "id": "lowLa",
+  "kor": "낮은 라",
+  "eng": "A4",
+  "midi": 69,
+  "breath": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2",
+   "R3",
+   "R4",
+   "R5",
+   "RS"
+  ]
+ },
+ {
+  "id": "lowLaS",
+  "kor": "낮은 라♯·시♭",
+  "eng": "A#4",
+  "midi": 70,
+  "breath": 1,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2",
+   "R3",
+   "R4",
+   "R5"
+  ]
+ },
+ {
+  "id": "lowSi",
+  "kor": "낮은 시",
+  "eng": "B4",
+  "midi": 71,
+  "breath": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2",
+   "R3",
+   "R4"
+  ]
+ },
+ {
+  "id": "do",
+  "kor": "도",
+  "eng": "C5",
+  "midi": 72,
+  "breath": 2,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "id": "doS",
+  "kor": "도♯·레♭",
+  "eng": "C#5",
+  "midi": 73,
+  "breath": 2,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2",
+   "R4"
+  ]
+ },
+ {
+  "id": "re",
+  "kor": "레",
+  "eng": "D5",
+  "midi": 74,
+  "breath": 2,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R2"
+  ]
+ },
+ {
+  "id": "reS",
+  "kor": "레♯·미♭",
+  "eng": "D#5",
+  "midi": 75,
+  "breath": 2,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS",
+   "R4"
+  ]
+ },
+ {
+  "id": "mi",
+  "kor": "미",
+  "eng": "E5",
+  "midi": 76,
+  "breath": 2,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "LS"
+  ]
+ },
+ {
+  "id": "fa",
+  "kor": "파",
+  "eng": "F5",
+  "midi": 77,
+  "breath": 3,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L4",
+   "LS"
+  ]
+ },
+ {
+  "id": "faS",
+  "kor": "파♯·솔♭",
+  "eng": "F#5",
+  "midi": 78,
+  "breath": 3,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "L5",
+   "LS"
+  ]
+ },
+ {
+  "id": "sol",
+  "kor": "솔",
+  "eng": "G5",
+  "midi": 79,
+  "breath": 3,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L3",
+   "LS"
+  ]
+ },
+ {
+  "id": "solS",
+  "kor": "솔♯·라♭",
+  "eng": "G#5",
+  "midi": 80,
+  "breath": 3,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "L5",
+   "LS"
+  ]
+ },
+ {
+  "id": "la",
+  "kor": "라",
+  "eng": "A5",
+  "midi": 81,
+  "breath": 3,
+  "closed": [
+   "LT",
+   "RT",
+   "L2",
+   "LS"
+  ]
+ },
+ {
+  "id": "laS",
+  "kor": "라♯·시♭",
+  "eng": "A#5",
+  "midi": 82,
+  "breath": 4,
+  "cross": 1,
+  "closed": [
+   "LT",
+   "RT",
+   "L5"
+  ]
+ },
+ {
+  "id": "si",
+  "kor": "시",
+  "eng": "B5",
+  "midi": 83,
+  "breath": 4,
+  "closed": [
+   "LT",
+   "RT"
+  ]
+ },
+ {
+  "id": "highDo",
+  "kor": "높은 도",
+  "eng": "C6",
+  "midi": 84,
+  "breath": 4,
+  "closed": [
+   "LT"
+  ]
+ },
+ {
+  "id": "highDoS",
+  "kor": "높은 도♯·레♭",
+  "eng": "C#6",
+  "midi": 85,
+  "breath": 4,
+  "adv": 1,
+  "closed": [],
+  "half": [
+   "LT"
+  ]
+ },
+ {
+  "id": "highRe",
+  "kor": "높은 레",
+  "eng": "D6",
+  "midi": 86,
+  "breath": 5,
+  "closed": []
+ },
+ {
+  "id": "highReS",
+  "kor": "높은 레♯·미♭",
+  "eng": "D#6",
+  "midi": 87,
+  "breath": 5,
+  "adv": 1,
+  "closed": []
+ },
+ {
+  "id": "highMi",
+  "kor": "높은 미",
+  "eng": "E6",
+  "midi": 88,
+  "breath": 5,
+  "adv": 1,
+  "closed": []
+ }
+]

@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오카리나 운지 모션 · 프로토타입</title>
+<style>
+body{margin:0;background:#FAF6EF;color:#2B2B2B;
+  font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 60px;}
+.bar{height:8px;background:#2E5AAC;margin:-18px -16px 14px;}
+h1{font-size:24px;font-weight:800;margin:6px 0 2px;}
+.sub{color:#8A8378;font-size:14px;margin:0 0 14px;}
+.disp{background:#fff;border:1px solid #ECE4D6;border-radius:16px;
+  padding:12px 18px;margin-bottom:12px;}
+.disp .kor{font-size:34px;font-weight:800;margin-right:10px;}
+.disp .eng{color:#8A8378;font-size:15px;}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;
+  border-radius:10px;margin-left:8px;vertical-align:middle;}
+.badge.cross{background:#E8A53C;color:#3a2a10;}
+.badge.adv{background:#B23A48;color:#fff;}
+.disp .tip{margin:4px 0 0;font-size:14px;color:#2B2B2B;}
+#stage{background:#fff;border:1px solid #ECE4D6;border-radius:16px;
+  padding:10px 12px 6px;}
+.lab{color:#2E5AAC;font-weight:700;font-size:13px;margin:4px 0 0 4px;}
+#front svg{width:100%;height:auto;display:block;}
+#backrow{text-align:right;}
+#back{display:inline-block;width:46%;min-width:280px;}
+#back svg{width:100%;height:auto;display:block;}
+.opts{margin:12px 2px;font-size:14px;color:#2B2B2B;}
+.opts label{display:inline-block;margin-right:18px;white-space:nowrap;}
+.sound-state{color:#B23A48;font-size:12px;font-weight:700;margin-left:5px;}
+#pad{margin-top:6px;}
+#pad button{width:64px;height:58px;margin:4px 5px 4px 0;border-radius:12px;
+  border:1px solid #ECE4D6;background:#fff;font-family:inherit;cursor:pointer;
+  font-size:15px;font-weight:700;color:#2B2B2B;vertical-align:top;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;}
+#pad button .k{display:block;font-size:11px;color:#8A8378;font-weight:600;}
+#pad button.on{background:#2E5AAC;color:#fff;border-color:#2E5AAC;}
+#pad button.on .k{color:#cdd9f0;}
+#pad button.hi{background:#FFF2D6;}
+.help{color:#8A8378;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="bar"></div>
+<h1>오카리나 운지 모션 · 프로토타입</h1>
+<p class="sub">숫자 버튼(또는 키보드)을 누르면 손가락이 움직여 해당 계이름을 운지합니다 — 12공 알토 C</p>
+
+<div class="disp" role="status" aria-live="polite">
+  <span class="kor" id="dKor">-</span><span class="eng" id="dEng"></span><span id="dBadge"></span>
+  <p class="tip" id="dTip"></p>
+</div>
+
+<div id="stage">
+  <div class="lab">앞면</div>
+  <div id="front"></div>
+  <div id="backrow"><div style="float:left" class="lab">뒷면 (엄지·노래구멍)</div><div id="back"></div></div>
+  <div style="clear:both"></div>
+</div>
+
+<div class="opts">
+  <label><input type="checkbox" id="optSharp"> ♯ 반음 모드</label>
+  <label><input type="checkbox" id="optSlow"> 느리게 (3×)</label>
+  <label><input type="checkbox" id="optSound" checked> 오카리나 소리
+    <span id="soundState" class="sound-state" aria-live="polite"></span>
+  </label>
+</div>
+<div id="pad"></div>
+<p class="help">버튼·키를 누르는 동안 음이 유지됩니다 · <b>Z X</b>(낮은 라·시) · <b>1–7</b>(도~시) · <b>8 9 0</b>(높은 도·레·미) · <b>Shift=♯</b> · <b>← →</b> 이동</p>
+</div>
+
+<script>
+window.requestAnimationFrame = window.requestAnimationFrame ||
+  function(cb){ return setTimeout(function(){ cb(Date.now()); }, 16); };
+
+/* ---------- 검증된 20음 운지 데이터 (MIDI 69~88) ---------- */
+var NOTES=[
+{id:"lowLa",kor:"낮은 라",eng:"A4",midi:69,breath:1,closed:["LT","RT","L2","L3","L4","L5","LS","R2","R3","R4","R5","RS"],tip:"12개 구멍을 모두 막고 입김은 가장 여리게."},
+{id:"lowLaS",kor:"낮은 라♯·시♭",eng:"A#4",midi:70,breath:1,cross:1,closed:["LT","RT","L2","L3","L4","L5","LS","R2","R3","R4","R5"],tip:"낮은 라에서 오른손 보조구멍(RS)만 엽니다."},
+{id:"lowSi",kor:"낮은 시",eng:"B4",midi:71,breath:1,closed:["LT","RT","L2","L3","L4","L5","LS","R2","R3","R4"],tip:"오른손 새끼(R5)와 보조구멍(RS)을 엽니다."},
+{id:"do",kor:"도",eng:"C5",midi:72,breath:2,closed:["LT","RT","L2","L3","L4","L5","LS","R2","R3"],tip:"오른손 약지(R4)까지 엽니다. 기준이 되는 음."},
+{id:"doS",kor:"도♯·레♭",eng:"C#5",midi:73,breath:2,cross:1,closed:["LT","RT","L2","L3","L4","L5","LS","R2","R4"],tip:"교차운지: 약지(R4)는 막고 중지(R3)를 엽니다."},
+{id:"re",kor:"레",eng:"D5",midi:74,breath:2,closed:["LT","RT","L2","L3","L4","L5","LS","R2"],tip:"오른손은 검지(R2)만 남기고 엽니다."},
+{id:"reS",kor:"레♯·미♭",eng:"D#5",midi:75,breath:2,cross:1,closed:["LT","RT","L2","L3","L4","L5","LS","R4"],tip:"교차운지: 오른손 약지(R4)만 막습니다."},
+{id:"mi",kor:"미",eng:"E5",midi:76,breath:2,closed:["LT","RT","L2","L3","L4","L5","LS"],tip:"오른손 전체를 엽니다."},
+{id:"fa",kor:"파",eng:"F5",midi:77,breath:3,closed:["LT","RT","L2","L3","L4","LS"],tip:"왼손 새끼(L5)를 엽니다."},
+{id:"faS",kor:"파♯·솔♭",eng:"F#5",midi:78,breath:3,cross:1,closed:["LT","RT","L2","L3","L5","LS"],tip:"교차운지: 새끼(L5)를 막고 약지(L4)를 엽니다."},
+{id:"sol",kor:"솔",eng:"G5",midi:79,breath:3,closed:["LT","RT","L2","L3","LS"],tip:"왼손 약지(L4)까지 엽니다."},
+{id:"solS",kor:"솔♯·라♭",eng:"G#5",midi:80,breath:3,cross:1,closed:["LT","RT","L2","L5","LS"],tip:"교차운지: 새끼(L5)를 다시 막고 중지(L3)를 엽니다."},
+{id:"la",kor:"라",eng:"A5",midi:81,breath:3,closed:["LT","RT","L2","LS"],tip:"왼손은 검지(L2)와 보조구멍만 남습니다."},
+{id:"laS",kor:"라♯·시♭",eng:"A#5",midi:82,breath:4,cross:1,closed:["LT","RT","L5"],tip:"교차운지: 왼손 새끼(L5)만 막습니다."},
+{id:"si",kor:"시",eng:"B5",midi:83,breath:4,closed:["LT","RT"],tip:"앞면을 모두 열고 양손 엄지만 막습니다."},
+{id:"highDo",kor:"높은 도",eng:"C6",midi:84,breath:4,closed:["LT"],tip:"오른손 엄지(RT)를 떼고 왼손 엄지만 막습니다."},
+{id:"highDoS",kor:"높은 도♯·레♭",eng:"C#6",midi:85,breath:4,adv:1,closed:[],half:["LT"],tip:"왼손 엄지를 구멍에 반만 걸칩니다(반홀)."},
+{id:"highRe",kor:"높은 레",eng:"D6",midi:86,breath:5,closed:[],tip:"모든 구멍을 엽니다. 엄지는 옆면을 받칩니다."},
+{id:"highReS",kor:"높은 레♯·미♭",eng:"D#6",midi:87,breath:5,adv:1,closed:[],tip:"전부 연 채로 입김을 더 빠르고 강하게."},
+{id:"highMi",kor:"높은 미",eng:"E6",midi:88,breath:5,adv:1,closed:[],tip:"12공 최고 음역. 입김 각도를 살짝 올려서."}
+];
+var byId={}, ORDER=[];
+for(var i=0;i<NOTES.length;i++){ byId[NOTES[i].id]=NOTES[i]; ORDER.push(NOTES[i].id); }
+
+/* ---------- 스테이지 지오메트리 ---------- */
+var CLAY_HI="#E7A877",CLAY_LO="#C97B4A",CLAY_EDGE="#A2592E";
+var LEFTC="#E0407B",RIGHTC="#37474F",OPEN_EDGE="#B0A89B",VOICE="#6B7A66",COBALT="#2E5AAC";
+var SKIN_HI="#F4D8BE",SKIN_LO="#E4B896",SKIN_EDGE="#C79A76";
+
+var FRONT_BODY="M 150 120 C 150 70 250 56 350 60 C 470 64 600 92 720 130 C 800 156 858 196 862 232 C 862 256 828 270 770 274 C 660 282 520 288 410 296 C 320 302 250 300 206 296 L 196 330 C 194 360 150 364 132 352 C 116 340 116 300 138 286 C 150 278 156 250 150 224 C 132 200 120 160 150 120 Z";
+var BACK_BODY="M 750 120 C 750 70 650 56 550 60 C 430 64 300 92 180 130 C 100 156 42 196 38 232 C 38 256 72 270 130 274 C 240 282 380 288 490 296 C 580 302 650 300 694 296 L 704 330 C 706 360 750 364 768 352 C 784 340 784 300 762 286 C 750 278 744 250 750 224 C 768 200 780 160 750 120 Z";
+
+/* 손가락: 구멍(hx,hy,r) / 베이스(bx,by) / 폭 w / 손 side */
+var FRONT_F=[
+ {id:"L5",hx:228,hy:150,r:13,bx:214,by:-60,w:34,side:"L"},
+ {id:"L4",hx:315,hy:126,r:17,bx:305,by:-64,w:42,side:"L"},
+ {id:"L3",hx:402,hy:114,r:19,bx:398,by:-66,w:46,side:"L"},
+ {id:"L2",hx:487,hy:118,r:18,bx:497,by:-64,w:44,side:"L"},
+ {id:"R2",hx:582,hy:178,r:19,bx:566,by:540,w:46,side:"R"},
+ {id:"R3",hx:660,hy:190,r:18,bx:652,by:540,w:44,side:"R"},
+ {id:"R4",hx:732,hy:200,r:15,bx:742,by:540,w:40,side:"R"},
+ {id:"R5",hx:796,hy:206,r:13,bx:808,by:540,w:34,side:"R"}
+];
+var BACK_F=[
+ {id:"LT",hx:606,hy:172,r:21,bx:598,by:522,w:50,side:"L"},
+ {id:"RT",hx:360,hy:224,r:19,bx:348,by:522,w:44,side:"R"}
+];
+var SUB={ L2:{id:"LS",sx:516,sy:166,sr:8}, R5:{id:"RS",sx:765,sy:242,sr:8} };
+var ALLF=FRONT_F.concat(BACK_F);
+var FMAP={}; for(i=0;i<ALLF.length;i++) FMAP[ALLF[i].id]=ALLF[i];
+
+/* 파생값: 길이·각도 */
+for(i=0;i<ALLF.length;i++){
+  var f=ALLF[i], dx=f.hx-f.bx, dy=f.hy-f.by;
+  f.len=Math.sqrt(dx*dx+dy*dy);
+  f.ang=Math.atan2(dy,dx)*180/Math.PI-90;   /* 로컬 +Y가 베이스→구멍 방향 */
+  f.over=f.r+10;                            /* 손끝이 구멍 너머로 나가는 길이 */
+  f.upOff=-(f.over+f.r+f.w/2+4);                      /* UP: 축 방향 후퇴량 */
+}
+
+/* ---------- SVG 생성 ---------- */
+function fingerSVG(f,vid){
+  var s='';
+  s+='<g transform="translate('+f.bx+','+f.by+') rotate('+f.ang.toFixed(2)+')">';
+  s+='<g id="p-'+vid+'-'+f.id+'">';
+  s+='<rect x="'+(-f.w/2)+'" y="-2" width="'+f.w+'" height="'+(f.len+f.over+2)+'" rx="'+(f.w/2)+
+     '" fill="url(#skin'+vid+')" stroke="'+SKIN_EDGE+'" stroke-width="2.5"/>';
+  s+='<line x1="'+(-f.w/2+5)+'" y1="'+(f.len-f.r-16)+'" x2="'+(f.w/2-5)+'" y2="'+(f.len-f.r-16)+
+     '" stroke="'+SKIN_EDGE+'" stroke-width="1.4" opacity="0.55"/>';       /* 마디 주름 */
+  s+='<ellipse cx="0" cy="'+(f.len+f.over-f.w*0.30)+'" rx="'+(f.w*0.26)+'" ry="'+(f.w*0.20)+
+     '" fill="#F8ECE0" stroke="#D9BFA8" stroke-width="1.5"/>';             /* 손톱 */
+  var tint=(f.side==="L")?LEFTC:RIGHTC;
+  s+='<circle id="t-'+vid+'-'+f.id+'" cx="0" cy="'+f.len+'" r="'+(f.r*0.8)+
+     '" fill="'+tint+'" fill-opacity="0.25"/>';                            /* 패드 표식(색 약속) */
+  s+='</g></g>';
+  return s;
+}
+function holeSVG(hx,hy,r){
+  return '<circle cx="'+hx+'" cy="'+hy+'" r="'+r+'" fill="#FFFFFF" stroke="'+OPEN_EDGE+'" stroke-width="2"/>'+
+         '<circle cx="'+hx+'" cy="'+hy+'" r="'+(r-3.5>3?r-3.5:2)+'" fill="#EFE9DE"/>';
+}
+function stageSVG(vid){
+  var front=(vid==="F");
+  var vb=front?"0 -70 900 610":"0 -24 900 546";
+  var body=front?FRONT_BODY:BACK_BODY;
+  var fs=front?FRONT_F:BACK_F;
+  var s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+vb+'">';
+  s+='<defs><linearGradient id="clay'+vid+'" x1="0" y1="0" x2="0.15" y2="1">'+
+     '<stop offset="0" stop-color="'+CLAY_HI+'"/><stop offset="1" stop-color="'+CLAY_LO+'"/></linearGradient>'+
+     '<linearGradient id="skin'+vid+'" x1="0" y1="0" x2="1" y2="0">'+
+     '<stop offset="0" stop-color="'+SKIN_HI+'"/><stop offset="1" stop-color="'+SKIN_LO+'"/></linearGradient>'+
+     '<pattern id="hat'+vid+'" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">'+
+     '<rect width="6" height="6" fill="#E9E7E0"/><line x1="0" y1="0" x2="0" y2="6" stroke="'+VOICE+'" stroke-width="2"/></pattern></defs>';
+  s+='<path d="'+body+'" fill="url(#clay'+vid+')" stroke="'+CLAY_EDGE+'" stroke-width="3.5" stroke-linejoin="round"/>';
+  s+='<ellipse cx="'+(front?330:560)+'" cy="120" rx="180" ry="34" fill="#FFFFFF" opacity="0.14"/>';
+  if(!front){
+    s+='<ellipse cx="660" cy="268" rx="26" ry="12" fill="url(#hat'+vid+')" stroke="'+VOICE+'" stroke-width="2.5"/>';
+    s+='<text x="660" y="304" font-size="17" text-anchor="middle" fill="'+VOICE+'" font-weight="700">노래구멍</text>';
+  }
+  var i,f;
+  for(i=0;i<fs.length;i++){ f=fs[i]; s+=holeSVG(f.hx,f.hy,f.r); }
+  if(front){ s+=holeSVG(SUB.L2.sx,SUB.L2.sy,SUB.L2.sr); s+=holeSVG(SUB.R5.sx,SUB.R5.sy,SUB.R5.sr); }
+  if(front){  /* 브리지 패드(보조구멍 슬라이드) — 구멍 위·손가락 아래 레이어 */
+    s+=bridgeSVG("L2",vid); s+=bridgeSVG("R5",vid);
+  }
+  for(i=0;i<fs.length;i++) s+=fingerSVG(fs[i],vid);
+  if(!front){
+    s+='<text id="half-'+vid+'" x="'+(BACK_F[0].hx+40)+'" y="'+(BACK_F[0].hy+6)+
+       '" font-size="24" font-weight="800" fill="'+COBALT+'" opacity="0">½</text>';
+  }
+  s+='<g id="pl-'+vid+'"></g>';   /* 펄스 레이어 */
+  s+='</svg>';
+  return s;
+}
+function bridgeSVG(fid,vid){
+  var f=FMAP[fid], sb=SUB[fid];
+  var mx=(f.hx+sb.sx)/2, my=(f.hy+sb.sy)/2;
+  var dx=sb.sx-f.hx, dy=sb.sy-f.hy, d=Math.sqrt(dx*dx+dy*dy);
+  var ang=Math.atan2(dy,dx)*180/Math.PI;
+  return '<g transform="translate('+mx+','+my+') rotate('+ang.toFixed(1)+')">'+
+    '<ellipse id="b-'+vid+'-'+fid+'" cx="0" cy="0" rx="'+(d/2+sb.sr+8)+'" ry="'+(f.w*0.42)+
+    '" fill="url(#skin'+vid+')" stroke="'+SKIN_EDGE+'" stroke-width="2" opacity="0"/></g>';
+}
+
+document.getElementById("front").innerHTML=stageSVG("F");
+document.getElementById("back").innerHTML=stageSVG("B");
+
+/* ---------- 포즈 계산 ---------- */
+/* pose: UP / DOWN / SLID(보조구멍까지) / HALF(반홀, LT 전용) */
+function poseOf(note,fid){
+  var closed=note.closed||[], half=note.half||[];
+  function has(a,x){ for(var k=0;k<a.length;k++) if(a[k]===x) return true; return false; }
+  if(fid==="L2") return has(closed,"LS")?"SLID":(has(closed,"L2")?"DOWN":"UP");
+  if(fid==="R5") return has(closed,"RS")?"SLID":(has(closed,"R5")?"DOWN":"UP");
+  if(fid==="LT") return has(half,"LT")?"HALF":(has(closed,"LT")?"DOWN":"UP");
+  return has(closed,fid)?"DOWN":"UP";
+}
+function targetsOf(note){
+  var t={};
+  for(var i=0;i<ALLF.length;i++){
+    var f=ALLF[i], p=poseOf(note,f.id);
+    t[f.id]={
+      off: p==="UP"?f.upOff : p==="HALF"? -f.over : p==="SLID"? 7 : 0,
+      tint: (p==="UP")?0.25:0.9,
+      bridge: (p==="SLID")?1:0,
+      pose:p
+    };
+  }
+  return t;
+}
+
+/* ---------- 모션 엔진 (rAF 트윈) ---------- */
+var cur={}, anims=[], pulses=[], running=false;
+function easeOutCubic(x){ return 1-Math.pow(1-x,3); }
+function easeOutBack(x){ var c=1.35; return 1+ (c+1)*Math.pow(x-1,3)+ c*Math.pow(x-1,2); }
+function applyFinger(fid){
+  var f=FMAP[fid], st=cur[fid];
+  var vid=(fid==="LT"||fid==="RT")?"B":"F";
+  var g=document.getElementById("p-"+vid+"-"+fid);
+  if(g) g.setAttribute("transform","translate(0,"+st.off.toFixed(2)+")");
+  var t=document.getElementById("t-"+vid+"-"+fid);
+  if(t) t.setAttribute("fill-opacity",st.tint.toFixed(2));
+  var b=document.getElementById("b-F-"+fid);
+  if(b) b.setAttribute("opacity",st.bridge.toFixed(2));
+  if(fid==="LT"){
+    var h=document.getElementById("half-B");
+    if(h) h.setAttribute("opacity", st.pose==="HALF"?1:0);
+  }
+}
+function tick(){
+  var now=Date.now(), busy=false, i;
+  for(i=anims.length-1;i>=0;i--){
+    var a=anims[i], x=(now-a.t0)/a.dur; if(x>1)x=1;
+    var e=a.press?easeOutBack(x):easeOutCubic(x);
+    var st=cur[a.fid];
+    st.off=a.f.off+(a.to.off-a.f.off)*e;
+    st.tint=a.f.tint+(a.to.tint-a.f.tint)*easeOutCubic(x);
+    st.bridge=a.f.bridge+(a.to.bridge-a.f.bridge)*easeOutCubic(x);
+    if(x>=1){ st.off=a.to.off; st.pose=a.to.pose; anims.splice(i,1); }
+    applyFinger(a.fid); busy=true;
+  }
+  for(i=pulses.length-1;i>=0;i--){
+    var p=pulses[i], y=(now-p.t0)/520;
+    if(y>=1){ p.el.parentNode.removeChild(p.el); pulses.splice(i,1); continue; }
+    p.el.setAttribute("r", p.r0*(1+1.1*y));
+    p.el.setAttribute("stroke-opacity", (1-y).toFixed(2));
+    busy=true;
+  }
+  if(busy){ requestAnimationFrame(tick); } else { running=false; }
+}
+function kick(){ if(!running){ running=true; requestAnimationFrame(tick); } }
+function pulseAt(fid){
+  var f=FMAP[fid], vid=(fid==="LT"||fid==="RT")?"B":"F";
+  var lay=document.getElementById("pl-"+vid);
+  var c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+  c.setAttribute("cx",f.hx); c.setAttribute("cy",f.hy); c.setAttribute("r",f.r+6);
+  c.setAttribute("fill","none"); c.setAttribute("stroke",COBALT); c.setAttribute("stroke-width","4");
+  lay.appendChild(c);
+  pulses.push({el:c,t0:Date.now(),r0:f.r+6});
+}
+
+/* ---------- 고품질 오카리나 합성기 ---------- */
+/*
+  공동 전체가 울리는 헬름홀츠 공명의 거의 순수한 기본음과, 바람길의 에지톤·
+  호흡 난류를 따로 합성한다. 입김에 따른 밝기와 피치 어택, 숨 비브라토,
+  짧은 룸 반사를 더해 단순한 사인파보다 자연스러운 12공 알토 C 음색을 만든다.
+*/
+function OcarinaSynth(){
+  this.ctx=null;
+  this.input=null;
+  this.noiseBuffer=null;
+  this.waveCache={};
+  this.voices=[];
+  this.activeVoice=null;
+  this.playIndex=0;
+  this.supported=true;
+}
+OcarinaSynth.prototype._random=function(seed){
+  var s=seed>>>0;
+  return function(){
+    s=(Math.imul?Math.imul(1664525,s):(1664525*s)) + 1013904223;
+    s=s>>>0;
+    return (s/4294967296)*2-1;
+  };
+};
+OcarinaSynth.prototype._makeNoise=function(){
+  var ctx=this.ctx, length=Math.floor(ctx.sampleRate*1.75);
+  var b=ctx.createBuffer(1,length,ctx.sampleRate);
+  var d=b.getChannelData(0), rnd=this._random(0x4f434152), air=0;
+  for(var i=0;i<length;i++){
+    var white=rnd();
+    air=air*0.94+white*0.06;
+    d[i]=white*0.82+air*0.38;
+  }
+  return b;
+};
+OcarinaSynth.prototype._makeRoom=function(){
+  var ctx=this.ctx, length=Math.floor(ctx.sampleRate*0.48);
+  var b=ctx.createBuffer(2,length,ctx.sampleRate);
+  var taps=[0.013,0.027,0.044,0.068];
+  for(var c=0;c<2;c++){
+    var d=b.getChannelData(c), rnd=this._random(0x524f4f4d+c*977);
+    var smooth=0;
+    for(var i=0;i<length;i++){
+      var x=i/length, decay=Math.pow(1-x,3.6);
+      smooth=smooth*0.72+rnd()*0.28;
+      d[i]=(rnd()*0.62+smooth*0.38)*decay*0.25;
+    }
+    for(i=0;i<taps.length;i++){
+      var p=Math.floor((taps[i]+c*0.0017)*ctx.sampleRate);
+      if(p<length) d[p]+=(0.42-i*0.065)*(c?0.92:1);
+    }
+  }
+  return b;
+};
+OcarinaSynth.prototype._ensure=function(){
+  if(this.ctx&&this.ctx.state!=="closed") return true;
+  if(this.ctx&&this.ctx.state==="closed"){
+    this.ctx=null; this.input=null; this.noiseBuffer=null;
+    this.waveCache={}; this.voices=[]; this.activeVoice=null;
+  }
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC){ this.supported=false; return false; }
+  try{
+    var ctx=this.ctx=new AC();
+    var input=this.input=ctx.createGain();
+    var dry=ctx.createGain(), wet=ctx.createGain();
+    var delay=ctx.createDelay(0.1), room=ctx.createConvolver();
+    var sum=ctx.createGain(), comp=ctx.createDynamicsCompressor();
+    var master=ctx.createGain();
+
+    dry.gain.value=0.96;
+    wet.gain.value=0.070;
+    delay.delayTime.value=0.014;
+    room.buffer=this._makeRoom();
+    comp.threshold.value=-8;
+    comp.knee.value=4;
+    comp.ratio.value=6;
+    comp.attack.value=0.003;
+    comp.release.value=0.10;
+    master.gain.value=0.78;
+
+    input.connect(dry); dry.connect(sum);
+    input.connect(delay); delay.connect(room); room.connect(wet); wet.connect(sum);
+    sum.connect(comp); comp.connect(master); master.connect(ctx.destination);
+    this.noiseBuffer=this._makeNoise();
+    return true;
+  }catch(e){
+    this.supported=false;
+    this.ctx=null;
+    return false;
+  }
+};
+OcarinaSynth.prototype._wave=function(midi,edge){
+  var key=midi+(edge?"e":"p");
+  if(this.waveCache[key]) return this.waveCache[key];
+  var ctx=this.ctx, f=440*Math.pow(2,(midi-69)/12);
+  var max=Math.max(3,Math.min(9,Math.floor(ctx.sampleRate*0.46/f)));
+  var real=new Float32Array(max+1), imag=new Float32Array(max+1);
+  var reg=Math.max(0,Math.min(1,(midi-69)/19));
+  for(var n=1;n<=max;n++){
+    var amp;
+    if(n===1){
+      amp=1;
+    }else if(edge){
+      if(n===2) amp=0.045+reg*0.050;
+      else if(n===3) amp=0.120+reg*0.050;
+      else if(n===4) amp=0.018+reg*0.025;
+      else if(n===5) amp=0.045+reg*0.025;
+      else if(n===6) amp=0.010+reg*0.018;
+      else if(n===7) amp=0.020+reg*0.018;
+      else amp=0.004*Math.exp(-(n-8)/1.4);
+    }else{
+      if(n===2) amp=0.012+reg*0.035;
+      else if(n===3) amp=0.055+reg*0.045;
+      else if(n===4) amp=0.006+reg*0.018;
+      else if(n===5) amp=0.018+reg*0.025;
+      else if(n===6) amp=0.004+reg*0.012;
+      else if(n===7) amp=0.008+reg*0.015;
+      else amp=0.0025*Math.exp(-(n-8)/1.3);
+    }
+    if(n>1) amp*=1+(0.018*Math.sin(n*1.91+midi));
+    imag[n]=amp;
+    real[n]=0;
+  }
+  this.waveCache[key]=ctx.createPeriodicWave(real,imag);
+  return this.waveCache[key];
+};
+OcarinaSynth.prototype._softStop=function(v,when,fade){
+  if(!v||v.released) return;
+  v.released=true;
+  var t=when||this.ctx.currentTime;
+  var d=fade||0.055;
+  try{
+    v.kill.gain.cancelScheduledValues(t);
+    v.kill.gain.setValueAtTime(1,t);
+    v.kill.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    if(v.sources){
+      for(var i=0;i<v.sources.length;i++){
+        try{ v.sources[i].stop(t+d+0.02); }catch(e){}
+      }
+    }
+  }catch(e){}
+};
+OcarinaSynth.prototype.stopAll=function(){
+  if(!this.ctx) return;
+  var t=this.ctx.currentTime;
+  for(var i=0;i<this.voices.length;i++) this._softStop(this.voices[i],t,0.07);
+  this.activeVoice=null;
+};
+OcarinaSynth.prototype.noteOff=function(voice){
+  if(!this.ctx) return;
+  var target=arguments.length?voice:this.activeVoice;
+  if(!target) return;
+  this._softStop(target,this.ctx.currentTime,0.115);
+  if(this.activeVoice===target) this.activeVoice=null;
+};
+OcarinaSynth.prototype.play=function(midi,breath,held){
+  if(!this._ensure()) return false;
+  var ctx=this.ctx;
+  if(ctx.resume){
+    var resumed=ctx.resume();
+    if(resumed&&resumed.catch){
+      resumed.catch(function(){ setSoundState("오디오 재생 허용이 필요합니다."); });
+    }
+  }
+  var t=ctx.currentTime+0.006;
+  if(this.activeVoice) this._softStop(this.activeVoice,t);
+
+  var f=440*Math.pow(2,(midi-69)/12);
+  var air=Math.max(0,Math.min(1,((breath||3)-1)/4));
+  var reg=Math.max(0,Math.min(1,(midi-69)/19));
+  var variation=(this.playIndex++*0.61803398875)%1;
+  var attack=(0.030-air*0.012-reg*0.004)*(0.94+variation*0.12);
+  var sustain=0.82, release=0.12, end=t+sustain+release+0.08;
+
+  var toneMix=ctx.createGain(), pureGain=ctx.createGain();
+  var edgeGain=ctx.createGain(), fundamentalGain=ctx.createGain();
+  var toneEnv=ctx.createGain(), jetEnv=ctx.createGain(), resonanceEnv=ctx.createGain();
+  var jetHP=ctx.createBiquadFilter(), jetBP=ctx.createBiquadFilter();
+  var resonanceBP=ctx.createBiquadFilter(), highpass=ctx.createBiquadFilter();
+  var airColor=ctx.createBiquadFilter(), lowpass=ctx.createBiquadFilter();
+  var kill=ctx.createGain();
+
+  pureGain.gain.value=0.78-reg*0.04;
+  fundamentalGain.gain.value=0.10;
+  edgeGain.gain.setValueAtTime(0.008,t);
+  edgeGain.gain.linearRampToValueAtTime(0.080+air*0.040+reg*0.020,t+attack*1.15);
+  edgeGain.gain.exponentialRampToValueAtTime(0.035+air*0.035+reg*0.020,t+0.14);
+
+  var level=0.14+air*0.045+reg*0.025;
+  if(midi<72) level*=0.88+(midi-69)*0.02;
+  toneEnv.gain.setValueAtTime(0.0001,t);
+  toneEnv.gain.linearRampToValueAtTime(level*0.54,t+attack*0.40);
+  toneEnv.gain.linearRampToValueAtTime(level*1.035,t+attack);
+  toneEnv.gain.exponentialRampToValueAtTime(level,t+0.13);
+  if(!held){
+    toneEnv.gain.setValueAtTime(level*0.98,t+sustain);
+    toneEnv.gain.exponentialRampToValueAtTime(0.0001,t+sustain+release);
+  }
+
+  var jetSustain=0.0045+air*0.005+reg*0.006;
+  jetEnv.gain.setValueAtTime(0.0001,t);
+  jetEnv.gain.linearRampToValueAtTime(0.018+air*0.025+reg*0.010,t+0.009);
+  jetEnv.gain.exponentialRampToValueAtTime(jetSustain,t+0.060);
+  if(!held){
+    jetEnv.gain.setValueAtTime(jetSustain*0.96,t+sustain);
+    jetEnv.gain.exponentialRampToValueAtTime(0.0001,t+sustain+release*0.62);
+  }
+
+  resonanceEnv.gain.setValueAtTime(0.0001,t);
+  resonanceEnv.gain.linearRampToValueAtTime(0.035+air*0.018,t+0.020);
+  resonanceEnv.gain.exponentialRampToValueAtTime(0.014+air*0.012,t+0.11);
+  if(!held){
+    resonanceEnv.gain.setValueAtTime(0.013+air*0.011,t+sustain);
+    resonanceEnv.gain.exponentialRampToValueAtTime(0.0001,t+sustain+release*0.72);
+  }
+
+  jetHP.type="highpass";
+  jetHP.frequency.value=900+reg*600;
+  jetBP.type="bandpass";
+  jetBP.frequency.value=2800+reg*1800+air*400;
+  jetBP.Q.value=0.55+reg*0.25;
+  resonanceBP.type="bandpass";
+  resonanceBP.frequency.value=f;
+  resonanceBP.Q.value=13-reg*3;
+  highpass.type="highpass"; highpass.frequency.value=85;
+  airColor.type="peaking"; airColor.frequency.value=1900+reg*650;
+  airColor.Q.value=0.62; airColor.gain.value=0.45+air*0.85+(variation-0.5)*0.18;
+  lowpass.type="lowpass"; lowpass.Q.value=0.34;
+  var cutoff=(5200+reg*3400+air*500)*(0.985+variation*0.03);
+  lowpass.frequency.setValueAtTime(cutoff*0.62,t);
+  lowpass.frequency.exponentialRampToValueAtTime(cutoff,t+0.085);
+  lowpass.frequency.exponentialRampToValueAtTime(cutoff*0.93,t+Math.min(sustain,0.82));
+  kill.gain.value=1;
+
+  var pure=ctx.createOscillator(), edge=ctx.createOscillator();
+  var fundamental=ctx.createOscillator(), noise=ctx.createBufferSource();
+  pure.setPeriodicWave(this._wave(midi,false));
+  edge.setPeriodicWave(this._wave(midi,true));
+  fundamental.type="sine";
+  pure.frequency.value=f; edge.frequency.value=f; fundamental.frequency.value=f;
+
+  var scoop=-10+reg*4+air;
+  var pitched=[pure,edge,fundamental];
+  for(var i=0;i<pitched.length;i++){
+    pitched[i].detune.setValueAtTime(scoop,t);
+    pitched[i].detune.linearRampToValueAtTime(0.7+air*0.5,t+attack);
+    pitched[i].detune.linearRampToValueAtTime(0,t+0.078);
+  }
+
+  var vibrato=ctx.createOscillator(), vibratoDepth=ctx.createGain();
+  var tremoloDepth=ctx.createGain(), colorDepth=ctx.createGain();
+  var jetFlutterDepth=ctx.createGain();
+  vibrato.type="sine"; vibrato.frequency.value=5.25+reg*0.20+(variation-0.5)*0.12;
+  vibratoDepth.gain.setValueAtTime(0,t);
+  vibratoDepth.gain.setValueAtTime(0,t+0.27);
+  vibratoDepth.gain.linearRampToValueAtTime(4.6+air*3.0,t+0.50);
+  vibrato.connect(vibratoDepth);
+  for(i=0;i<pitched.length;i++) vibratoDepth.connect(pitched[i].detune);
+  var tremoloAmount=0.004+air*0.0025;
+  tremoloDepth.gain.setValueAtTime(0,t);
+  tremoloDepth.gain.setValueAtTime(0,t+0.27);
+  tremoloDepth.gain.linearRampToValueAtTime(tremoloAmount,t+0.50);
+  if(!held){
+    tremoloDepth.gain.setValueAtTime(tremoloAmount,t+sustain);
+    tremoloDepth.gain.linearRampToValueAtTime(0,t+sustain+release*0.65);
+  }
+  vibrato.connect(tremoloDepth); tremoloDepth.connect(toneEnv.gain);
+  var colorAmount=cutoff*(0.04+air*0.015);
+  colorDepth.gain.setValueAtTime(0,t);
+  colorDepth.gain.setValueAtTime(0,t+0.27);
+  colorDepth.gain.linearRampToValueAtTime(colorAmount,t+0.50);
+  if(!held){
+    colorDepth.gain.setValueAtTime(colorAmount,t+sustain);
+    colorDepth.gain.linearRampToValueAtTime(0,t+sustain+release*0.65);
+  }
+  vibrato.connect(colorDepth); colorDepth.connect(lowpass.frequency);
+  var flutterAmount=jetSustain*(0.05+air*0.03);
+  jetFlutterDepth.gain.setValueAtTime(0,t);
+  jetFlutterDepth.gain.setValueAtTime(0,t+0.27);
+  jetFlutterDepth.gain.linearRampToValueAtTime(flutterAmount,t+0.50);
+  if(!held){
+    jetFlutterDepth.gain.setValueAtTime(flutterAmount,t+sustain);
+    jetFlutterDepth.gain.linearRampToValueAtTime(0,t+sustain+release*0.65);
+  }
+  vibrato.connect(jetFlutterDepth); jetFlutterDepth.connect(jetEnv.gain);
+
+  var wander=ctx.createOscillator(), wanderDepth=ctx.createGain();
+  wander.type="sine"; wander.frequency.value=0.48+reg*0.08+(variation-0.5)*0.035;
+  wanderDepth.gain.value=1.4+air*0.7;
+  wander.connect(wanderDepth);
+  for(i=0;i<pitched.length;i++) wanderDepth.connect(pitched[i].detune);
+
+  pure.connect(pureGain); pureGain.connect(toneMix);
+  edge.connect(edgeGain); edgeGain.connect(toneMix);
+  fundamental.connect(fundamentalGain); fundamentalGain.connect(toneMix);
+  toneMix.connect(toneEnv); toneEnv.connect(highpass);
+  noise.buffer=this.noiseBuffer; noise.loop=true;
+  noise.connect(jetHP); jetHP.connect(jetBP);
+  jetBP.connect(jetEnv); jetEnv.connect(highpass);
+  noise.connect(resonanceBP); resonanceBP.connect(resonanceEnv); resonanceEnv.connect(highpass);
+  highpass.connect(airColor); airColor.connect(lowpass);
+  lowpass.connect(kill); kill.connect(this.input);
+
+  var voice={
+    midi:midi,breath:breath||3,level:level,cutoff:cutoff,jetSustain:jetSustain,
+    kill:kill,released:false,sources:[pure,edge,fundamental,noise,vibrato,wander],nodes:[
+    pure,edge,fundamental,noise,vibrato,wander,pureGain,edgeGain,fundamentalGain,toneMix,
+    toneEnv,jetEnv,resonanceEnv,jetHP,jetBP,resonanceBP,highpass,airColor,lowpass,kill,
+    vibratoDepth,tremoloDepth,colorDepth,jetFlutterDepth,wanderDepth
+  ]};
+  this.voices.push(voice);
+  this.activeVoice=voice;
+  var self=this;
+  fundamental.onended=function(){
+    for(var k=0;k<voice.nodes.length;k++){
+      try{ voice.nodes[k].disconnect(); }catch(e){}
+    }
+    for(k=self.voices.length-1;k>=0;k--) if(self.voices[k]===voice) self.voices.splice(k,1);
+    if(self.activeVoice===voice) self.activeVoice=null;
+  };
+
+  pure.start(t); edge.start(t); fundamental.start(t);
+  noise.start(t,(midi*0.071+variation*0.913)%1.5);
+  vibrato.start(t); wander.start(t);
+  if(!held){
+    pure.stop(end); edge.stop(end); fundamental.stop(end);
+    noise.stop(end); vibrato.stop(end); wander.stop(end);
+  }
+  return voice;
+};
+
+var ocarinaSynth=new OcarinaSynth();
+function setSoundState(message){
+  var el=document.getElementById("soundState");
+  if(el) el.textContent=message||"";
+}
+function playMidi(m,breath,held){
+  if(!document.getElementById("optSound").checked) return;
+  try{
+    var voice=ocarinaSynth.play(m,breath,held);
+    if(voice===false){
+      setSoundState("이 브라우저에서는 재생할 수 없습니다.");
+      return null;
+    }else{
+      setSoundState("");
+      return voice;
+    }
+  }catch(e){
+    setSoundState("오디오를 시작할 수 없습니다.");
+    if(window.console&&console.warn) console.warn("OcarinaSynth:",e);
+    return null;
+  }
+}
+document.getElementById("optSound").addEventListener("change",function(){
+  if(!this.checked){
+    activeSoundKey=null; activeSoundVoice=null;
+    ocarinaSynth.stopAll(); setSoundState("");
+  }
+});
+
+/* ---------- 상태 전환 ---------- */
+var curNoteId=null;
+function setNote(id,instant,held){
+  var note=byId[id]; if(!note) return;
+  var tg=targetsOf(note);
+  var mul=document.getElementById("optSlow").checked?3:1;
+  var changed=[], soundVoice=null;
+  for(var i=0;i<ALLF.length;i++){
+    var fid=ALLF[i].id;
+    if(!cur[fid]) cur[fid]={off:ALLF[i].upOff,tint:0.25,bridge:0,pose:"UP"};
+    var from={off:cur[fid].off,tint:cur[fid].tint,bridge:cur[fid].bridge};
+    var to=tg[fid];
+    if(cur[fid].pose!==to.pose) changed.push(fid);
+    if(instant){
+      cur[fid].off=to.off; cur[fid].tint=to.tint; cur[fid].bridge=to.bridge; cur[fid].pose=to.pose;
+      applyFinger(fid);
+    }else if(Math.abs(from.off-to.off)>0.5||Math.abs(from.bridge-to.bridge)>0.01){
+      anims.push({fid:fid,f:from,to:to,t0:Date.now(),
+        dur:(to.off>from.off?190:160)*mul, press:(to.off>from.off)});
+    }
+  }
+  if(!instant){
+    for(i=0;i<changed.length;i++) pulseAt(changed[i]);
+    kick(); soundVoice=playMidi(note.midi,note.breath,held);
+  }
+  curNoteId=id;
+  document.getElementById("dKor").textContent=note.kor;
+  document.getElementById("dEng").textContent=note.eng+" · 입김 "+note.breath+"/5";
+  document.getElementById("dBadge").innerHTML=
+    note.adv?'<span class="badge adv">고급</span>':(note.cross?'<span class="badge cross">교차운지</span>':"");
+  document.getElementById("dTip").textContent=note.tip;
+  var bs=document.getElementById("pad").getElementsByTagName("button");
+  for(i=0;i<bs.length;i++){
+    var on=bs[i].getAttribute("data-n")===id||bs[i].getAttribute("data-s")===id;
+    bs[i].className=on?"on":"";
+  }
+  return soundVoice;
+}
+
+/* ---------- 키패드 & 키보드 ---------- */
+var KEYS=[
+ {k:"Z",n:"lowLa",s:"lowLaS",lab:"낮은라"},{k:"X",n:"lowSi",s:null,lab:"낮은시"},
+ {k:"1",n:"do",s:"doS",lab:"도"},{k:"2",n:"re",s:"reS",lab:"레"},{k:"3",n:"mi",s:null,lab:"미"},
+ {k:"4",n:"fa",s:"faS",lab:"파"},{k:"5",n:"sol",s:"solS",lab:"솔"},{k:"6",n:"la",s:"laS",lab:"라"},
+ {k:"7",n:"si",s:null,lab:"시"},{k:"8",n:"highDo",s:"highDoS",lab:"높은도"},
+ {k:"9",n:"highRe",s:"highReS",lab:"높은레"},{k:"0",n:"highMi",s:null,lab:"높은미"}
+];
+var pad=document.getElementById("pad"), km={}, kmS={};
+for(var j=0;j<KEYS.length;j++){
+  (function(K){
+    km[K.k.toLowerCase()]=K.n; if(K.s) kmS[K.k.toLowerCase()]=K.s;
+    var b=document.createElement("button");
+    var pointerPlayed=false, pointerCycle=0, activePointerCount=0;
+    var suppressClickUntil=0, pointerVoices={};
+    b.setAttribute("data-n",K.n); if(K.s) b.setAttribute("data-s",K.s);
+    var normal=byId[K.n], sharpNote=K.s?byId[K.s]:null;
+    b.setAttribute("aria-label",normal.kor+", "+normal.eng+" 운지"+
+      (sharpNote?"; 반음 모드 "+sharpNote.kor+", "+sharpNote.eng:""));
+    b.innerHTML=K.lab+(K.s?" <small>♯</small>":"")+'<span class="k">'+K.k+"</span>";
+    b.onclick=function(){
+      if(pointerPlayed||Date.now()<suppressClickUntil){
+        if(activePointerCount===0){
+          pointerPlayed=false; pointerCycle++;
+          suppressClickUntil=Date.now()+800;
+        }
+        return;
+      }
+      var sharp=document.getElementById("optSharp").checked;
+      setNote(sharp&&K.s?K.s:K.n,false);
+    };
+    b.onpointerdown=function(e){
+      if(typeof e.button==="number"&&e.button!==0) return;
+      var pk=(e.pointerId!==undefined)?"p"+e.pointerId:"mouse";
+      pointerPlayed=true;
+      suppressClickUntil=Date.now()+1200;
+      pointerCycle++;
+      if(!Object.prototype.hasOwnProperty.call(pointerVoices,pk)) activePointerCount++;
+      if(b.setPointerCapture&&e.pointerId!==undefined){
+        try{ b.setPointerCapture(e.pointerId); }catch(x){}
+      }
+      var sharp=document.getElementById("optSharp").checked;
+      pointerVoices[pk]=setNote(sharp&&K.s?K.s:K.n,false,true);
+    };
+    function releasePointer(e){
+      var pk=(e&&e.pointerId!==undefined)?"p"+e.pointerId:"mouse";
+      if(Object.prototype.hasOwnProperty.call(pointerVoices,pk)){
+        var voice=pointerVoices[pk];
+        delete pointerVoices[pk];
+        activePointerCount=Math.max(0,activePointerCount-1);
+        ocarinaSynth.noteOff(voice);
+      }
+      if(pointerPlayed&&activePointerCount===0){
+        var cycle=pointerCycle;
+        suppressClickUntil=Date.now()+800;
+        setTimeout(function(){
+          if(pointerCycle===cycle) pointerPlayed=false;
+        },800);
+      }
+    }
+    b.onpointerup=releasePointer;
+    b.onpointercancel=releasePointer;
+    b.onlostpointercapture=releasePointer;
+    pad.appendChild(b);
+  })(KEYS[j]);
+}
+var activeSoundKey=null, activeSoundVoice=null;
+document.addEventListener("keydown",function(e){
+  var k=(e.key||"").toLowerCase();
+  if(e.repeat&&(km[k]||kmS[k]||k==="arrowright"||k==="arrowleft")){ e.preventDefault(); return; }
+  if(k==="arrowright"||k==="arrowleft"){
+    var idx=0,i; for(i=0;i<ORDER.length;i++) if(ORDER[i]===curNoteId) idx=i;
+    idx+= (k==="arrowright"?1:-1);
+    if(idx<0)idx=0; if(idx>ORDER.length-1)idx=ORDER.length-1;
+    setNote(ORDER[idx],false); e.preventDefault(); return;
+  }
+  var id=e.shiftKey?kmS[k]:km[k];
+  if(!e.shiftKey&&!id) id=km[k];
+  if(id){
+    activeSoundKey=k;
+    activeSoundVoice=setNote(id,false,true);
+    e.preventDefault();
+  }
+});
+document.addEventListener("keyup",function(e){
+  var k=(e.key||"").toLowerCase();
+  if(activeSoundKey===k){
+    activeSoundKey=null;
+    ocarinaSynth.noteOff(activeSoundVoice);
+    activeSoundVoice=null;
+    e.preventDefault();
+  }
+});
+window.addEventListener("blur",function(){
+  activeSoundKey=null; activeSoundVoice=null;
+  ocarinaSynth.stopAll();
+});
+
+/* ---------- 초기 상태 ---------- */
+var INIT="do";
+setNote(INIT,true);
+</script>
+</body>
+</html>
