@@ -208,6 +208,112 @@ def palm_polygons(skeleton):
     return polygons
 
 
+def parse_viewbox(value):
+    x0, y0, width, height = (float(part) for part in value.split())
+    return (x0, y0, x0 + width, y0 + height)
+
+
+def sample_path(d, steps=24):
+    """Polyline of an SVG path made of absolute M/L/C/Q/Z commands (all hand.js emits)."""
+    tokens = d.replace(",", " ").split()
+    points, index, current, start = [], 0, None, None
+    while index < len(tokens):
+        command = tokens[index]
+        index += 1
+        if command == "M":
+            current = (float(tokens[index]), float(tokens[index + 1]))
+            start = current
+            points.append(current)
+            index += 2
+        elif command == "L":
+            current = (float(tokens[index]), float(tokens[index + 1]))
+            points.append(current)
+            index += 2
+        elif command == "C":
+            c1 = (float(tokens[index]), float(tokens[index + 1]))
+            c2 = (float(tokens[index + 2]), float(tokens[index + 3]))
+            end = (float(tokens[index + 4]), float(tokens[index + 5]))
+            for step in range(1, steps + 1):
+                t = step / steps
+                mt = 1 - t
+                points.append((
+                    mt ** 3 * current[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t ** 3 * end[0],
+                    mt ** 3 * current[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t ** 3 * end[1],
+                ))
+            current = end
+            index += 6
+        elif command == "Q":
+            c1 = (float(tokens[index]), float(tokens[index + 1]))
+            end = (float(tokens[index + 2]), float(tokens[index + 3]))
+            for step in range(1, steps + 1):
+                t = step / steps
+                mt = 1 - t
+                points.append((
+                    mt * mt * current[0] + 2 * mt * t * c1[0] + t * t * end[0],
+                    mt * mt * current[1] + 2 * mt * t * c1[1] + t * t * end[1],
+                ))
+            current = end
+            index += 4
+        elif command == "Z":
+            points.append(start)
+            current = start
+        else:
+            raise ValueError(f"unsupported path command {command!r}")
+    return points
+
+
+def text_box(x, y, size, text):
+    """Estimated ink box of centred text: Hangul is full-width, spaces and brackets narrower."""
+    width = sum(size * (0.35 if ch == " " else 0.45 if ch in "()" else 1.0) for ch in text)
+    return (x - width / 2, y - size * 0.88, x + width / 2, y + size * 0.22)
+
+
+def point_rect_distance(rect, point_value):
+    dx = max(rect[0] - point_value[0], 0, point_value[0] - rect[2])
+    dy = max(rect[1] - point_value[1], 0, point_value[1] - rect[3])
+    return math.hypot(dx, dy)
+
+
+def segment_rect_distance(rect, a, b):
+    count = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 2))
+    return min(
+        point_rect_distance(rect, (a[0] + (b[0] - a[0]) * i / count, a[1] + (b[1] - a[1]) * i / count))
+        for i in range(count + 1)
+    )
+
+
+def polygon_rect_distance(rect, polygon):
+    """0 when the rectangle touches or sits inside the outline, else the gap to its boundary."""
+    centre = {"x": (rect[0] + rect[2]) / 2, "y": (rect[1] + rect[3]) / 2}
+    if point_in_polygon(centre, [{"x": px, "y": py} for px, py in polygon]):
+        return 0.0
+    return min(segment_rect_distance(rect, polygon[i], polygon[(i + 1) % len(polygon)]) for i in range(len(polygon)))
+
+
+def badge_specs(fingers, rules):
+    badge = rules["badge"]
+    specs = []
+    for finger in fingers:
+        away = normalize(sub(finger["mcp"], finger["hole"]))
+        thumb = finger["id"].endswith("T")
+        scale = badge["thumbScale"] if thumb else 1
+        center = add(finger["mcp"], mul(away, badge["offsetThumb" if thumb else "offsetFinger"]))
+        specs.append({"id": finger["id"], "view": finger["view"], "center": center, "radius": badge["radius"] * scale})
+    return specs
+
+
+def label_specs(rules):
+    labels = rules["handLabel"]
+    specs = []
+    for key, position in labels["positions"].items():
+        view = "front" if key in ("left", "right") else "back"
+        specs.append({"name": f"{key} label", "view": view, "box": text_box(position["x"], position["y"], position["size"], labels["text"][key])})
+    edge = rules["edge"]
+    for part in ("title", "subtitle"):
+        specs.append({"name": f"edge {part}", "view": "back", "box": text_box(edge["x"], edge[part]["y"], edge[part]["size"], edge[part]["text"])})
+    return specs
+
+
 def representative_hole_points(hole):
     radius = hole["r"]
     return [
@@ -227,9 +333,105 @@ def main():
     fingers = flatten_fingers(skeleton)
     fingers_by_id = {finger["id"]: finger for finger in fingers}
     palms = palm_polygons(skeleton)
+    rules_labels = skeleton["labelRules"]
+    viewboxes = {view: parse_viewbox(value["labelled"]) for view, value in rules_labels["viewBox"].items()}
+    badges = badge_specs(fingers, rules_labels)
+    labels = label_specs(rules_labels)
+    body_outlines = {view: sample_path(path) for view, path in skeleton["bodyPaths"].items()}
+    palm_outlines = {
+        "left": ("front", sample_path(skeleton["palmPaths"]["left"])),
+        "right": ("front", sample_path(skeleton["palmPaths"]["right"])),
+        "LT": ("back", sample_path(skeleton["palmPaths"]["LT"])),
+        "RT": ("back", sample_path(skeleton["palmPaths"]["RT"])),
+    }
     failures = []
     warnings = []
-    counts = {f"C{index}": 0 for index in range(1, 9)}
+    counts = {f"C{index}": 0 for index in range(1, 11)}
+
+
+    # C7/C8 for every pose the animation can pass through (UP, DOWN, SLID, HALF),
+    # not only the poses that the 20 notes happen to use.
+    for finger in fingers:
+        poses = ["UP", "DOWN"]
+        if finger["id"] in skeleton["auxiliaryByFinger"]:
+            poses.append("SLID")
+        if finger["view"] == "back":
+            poses.append("HALF")
+        effective_bend = -finger["bend"] if finger["id"] in rules["outwardBendIds"] else finger["bend"]
+        for pose in poses:
+            target = target_for(finger, pose, rules)
+            chain, mcp_spread = solve_ik(finger["mcp"], target, finger["L1"], finger["L2"], effective_bend)
+            angle_a = math.atan2(chain[1]["y"] - chain[0]["y"], chain[1]["x"] - chain[0]["x"])
+            angle_b = math.atan2(chain[2]["y"] - chain[1]["y"], chain[2]["x"] - chain[1]["x"])
+            pip_bend = abs(math.degrees(math.atan2(math.sin(angle_b - angle_a), math.cos(angle_b - angle_a))))
+            counts["C7"] += 1
+            if mcp_spread > 85 + 1e-6 or pip_bend > 100 + 1e-6:
+                failures.append(("C7", f"pose-{pose}", finger["id"], f"MCP {mcp_spread:.2f}°, PIP {pip_bend:.2f}°"))
+            counts["C8"] += 1
+            reach_ratio = distance(finger["mcp"], target) / (finger["L1"] + finger["L2"])
+            if reach_ratio > 0.985 + 1e-7:
+                failures.append(("C8", f"pose-{pose}", finger["id"], f"reach ratio {reach_ratio:.4f}"))
+
+    # C9: finger-number badges stay inside the viewBox and clear of holes, the song hole and each other.
+    song_hole = skeleton["songHole"]
+    for badge in badges:
+        x0, y0, x1, y1 = viewboxes[badge["view"]]
+        center, radius = badge["center"], badge["radius"]
+        counts["C9"] += 1
+        if center["x"] - radius < x0 + 4 or center["x"] + radius > x1 - 4 or center["y"] - radius < y0 + 4 or center["y"] + radius > y1 - 4:
+            failures.append(("C9", "badge", badge["id"], f"badge leaves the viewBox ({center['x']:.1f}, {center['y']:.1f}) r={radius:.1f}"))
+        for hole_id, hole in holes.items():
+            if hole["view"] != badge["view"]:
+                continue
+            counts["C9"] += 1
+            gap = distance(center, hole) - radius - hole["r"]
+            if gap < 3:
+                failures.append(("C9", "badge", badge["id"], f"badge touches hole {hole_id} (gap {gap:.2f}px)"))
+        if badge["view"] == "back":
+            counts["C9"] += 1
+            gap = distance(center, song_hole) - radius - max(song_hole["rx"], song_hole["ry"])
+            if gap < 3:
+                failures.append(("C9", "badge", badge["id"], f"badge touches the song hole (gap {gap:.2f}px)"))
+        for other in badges:
+            if other["id"] <= badge["id"] or other["view"] != badge["view"]:
+                continue
+            counts["C9"] += 1
+            gap = distance(center, other["center"]) - radius - other["radius"]
+            if gap < 3:
+                failures.append(("C9", "badge", f"{badge['id']}/{other['id']}", f"badges touch (gap {gap:.2f}px)"))
+
+    # C10 (static part): labels stay inside the viewBox and clear of holes, badges, bodies and palms.
+    for label in labels:
+        box, view = label["box"], label["view"]
+        x0, y0, x1, y1 = viewboxes[view]
+        counts["C10"] += 1
+        if box[0] < x0 + 4 or box[2] > x1 - 4 or box[1] < y0 + 4 or box[3] > y1 - 4:
+            failures.append(("C10", label["name"], view, f"label box {tuple(round(v, 1) for v in box)} leaves the viewBox"))
+        for hole_id, hole in holes.items():
+            if hole["view"] != view:
+                continue
+            counts["C10"] += 1
+            gap = point_rect_distance(box, (hole["x"], hole["y"])) - hole["r"]
+            if gap < 4:
+                failures.append(("C10", label["name"], hole_id, f"label touches hole (gap {gap:.2f}px)"))
+        for badge in badges:
+            if badge["view"] != view:
+                continue
+            counts["C10"] += 1
+            gap = point_rect_distance(box, (badge["center"]["x"], badge["center"]["y"])) - badge["radius"]
+            if gap < 4:
+                failures.append(("C10", label["name"], badge["id"], f"label touches badge (gap {gap:.2f}px)"))
+        counts["C10"] += 1
+        gap = polygon_rect_distance(box, body_outlines[view])
+        if gap < 4:
+            failures.append(("C10", label["name"], f"{view} body", f"label touches the ocarina outline (gap {gap:.2f}px)"))
+        for hand_name, (palm_view, outline) in palm_outlines.items():
+            if palm_view != view:
+                continue
+            counts["C10"] += 1
+            gap = polygon_rect_distance(box, outline)
+            if gap < 4:
+                failures.append(("C10", label["name"], f"{hand_name} palm", f"label touches the palm outline (gap {gap:.2f}px)"))
 
     for note in notes:
         chains = {}
@@ -286,6 +488,22 @@ def main():
                     counts["C2"] += 1
                     if not all(ellipse_contains(value, center, bridge_rx, bridge_ry, bridge_angle, 2) for value in representative_hole_points(bridged_hole)):
                         failures.append(("C2", note["id"], bridged_id, f"bridge rx={bridge_rx:.1f}, ry={bridge_ry:.1f}"))
+
+        # C10 (per note): labels never sit on a finger, whatever pose the note uses.
+        for label in labels:
+            for finger_id, state in chains.items():
+                finger = state["finger"]
+                if finger["view"] != label["view"]:
+                    continue
+                chain = state["chain"]
+                half_width = max(finger["wBase"], finger["wTip"]) * rules["pipBulge"] / 2
+                counts["C10"] += 1
+                gap = min(
+                    segment_rect_distance(label["box"], (chain[0]["x"], chain[0]["y"]), (chain[1]["x"], chain[1]["y"])),
+                    segment_rect_distance(label["box"], (chain[1]["x"], chain[1]["y"]), (chain[2]["x"], chain[2]["y"])),
+                ) - half_width
+                if gap < 4:
+                    failures.append(("C10", note["id"], f"{label['name']} / {finger_id}", f"label touches finger (gap {gap:.2f}px)"))
 
         # C3: open holes do not intersect any chain, active pad, palm or bridge beyond 2px.
         for hole_id, hole in holes.items():
@@ -391,7 +609,7 @@ def main():
                     elif center_distance - required < 3:
                         warnings.append(("C6", "all-down", f"{finger_a['id']}/{finger_b['id']}", f"margin {center_distance - required:.2f}px"))
 
-    print("REAL HAND GEOMETRY AUDIT v2")
+    print("REAL HAND GEOMETRY AUDIT v3")
     print(f"notes={len(notes)} holes={len(holes)} fingers={len(fingers)}")
     for check_id in counts:
         check_failures = sum(1 for failure in failures if failure[0] == check_id)

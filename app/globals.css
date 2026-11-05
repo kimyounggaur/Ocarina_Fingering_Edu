@@ -408,6 +408,22 @@ kbd {
   cursor: pointer;
 }
 
+.settings-subhead {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  color: #665f57;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.select-group {
+  display: grid;
+  gap: 14px;
+}
+
 .settings-note {
   display: flex;
   gap: 10px;
@@ -531,7 +547,7 @@ kbd {
 .instrument-stage {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(190px, 28%);
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 32%);
   gap: 24px;
   align-items: center;
   min-height: 445px;
@@ -606,6 +622,145 @@ kbd {
   text-align: center;
 }
 
+/* Taps on the injected SVG: fingers, holes and number badges can all be followed. */
+.svg-stage [data-finger],
+.svg-stage [data-hole],
+.svg-stage [data-badge] {
+  cursor: pointer;
+}
+
+.svg-stage .ghost-overlay {
+  pointer-events: none;
+}
+
+.stage-meta {
+  display: grid;
+  gap: 10px;
+  padding: 14px 30px 12px;
+  border-top: 1px solid var(--line);
+  background: #fdfbf8;
+}
+
+.focus-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  min-height: 34px;
+  margin: 0;
+  color: #4f4b46;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.focus-caption.is-empty {
+  color: #665f57;
+  font-weight: 650;
+}
+
+.focus-caption .hand-chip {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--pink);
+}
+
+.focus-caption .hand-chip.right {
+  background: var(--charcoal);
+}
+
+.focus-caption b {
+  color: var(--ink);
+}
+
+.focus-caption em {
+  color: var(--cobalt-dark);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.focus-caption button {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid #d8cbbc;
+  border-radius: 999px;
+  background: #fff;
+  color: #59534c;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.focus-caption button kbd {
+  min-width: 0;
+  height: auto;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-bottom-width: 1px;
+  font-size: 9px;
+}
+
+.stage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  color: #665f57;
+  font-size: 11px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.stage-legend li {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.swatch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.swatch-tips i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid #fff3e6;
+  border-radius: 50%;
+  background: var(--pink);
+}
+
+.swatch-tips i.right {
+  margin-left: -4px;
+  background: var(--charcoal);
+}
+
+.swatch-hole-dark,
+.swatch-hole-light,
+.swatch-change {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+
+.swatch-hole-dark {
+  border: 2px solid #fff;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px #cfc5b8;
+}
+
+.swatch-hole-light {
+  border: 2px solid #b0a89b;
+  background: #fff;
+}
+
+.swatch-change {
+  border: 2px dashed var(--cobalt);
+}
+
 .tip-row {
   display: flex;
   gap: 12px;
@@ -670,6 +825,33 @@ kbd {
 
 .state-dot > i.status-open {
   color: #9d958b;
+}
+
+/* Each of the 12 cells is a button: press one to follow that finger on the drawing. */
+button.state-dot {
+  appearance: none;
+  padding: 5px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+button.state-dot:hover {
+  background: #f4efe6;
+}
+
+button.state-dot.is-changed {
+  border-color: rgba(46, 90, 172, 0.6);
+  border-style: dashed;
+}
+
+button.state-dot[aria-pressed="true"] {
+  border-color: var(--cobalt);
+  border-style: solid;
+  background: #eef3fb;
 }
 
 .live-status {
@@ -963,9 +1145,13 @@ footer p {
     gap: 13px 8px;
   }
 
+  .select-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
   .skin-select {
-    grid-template-columns: auto 1fr;
-    align-items: center;
+    grid-template-columns: 1fr;
   }
 
   .note-header {
@@ -1010,13 +1196,17 @@ footer p {
 
   .back-view .svg-stage {
     grid-column: 1;
-    width: min(100%, 260px);
+    width: min(100%, 300px);
     justify-self: center;
   }
 
   .back-view small {
     grid-column: 2;
     grid-row: 2;
+  }
+
+  .stage-meta {
+    padding: 12px 18px 10px;
   }
 
   .tip-row {
@@ -1088,4 +1278,6 @@ footer p {
   .workspace { display: block; width: 100%; padding: 0; }
   .practice-card { border: 0; box-shadow: none; }
   .round-nav { visibility: hidden; }
+  .focus-caption { display: none !important; }
+  button.state-dot { border-color: transparent !important; background: transparent !important; }
 }

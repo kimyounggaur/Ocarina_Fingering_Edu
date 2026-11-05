@@ -1,4 +1,4 @@
-import { HANDS, HOLES, POSE_RULES, STRIP_ORDER } from "./src/hand.js";
+import { BODY_PATHS, HANDS, HOLES, LABEL_RULES, POSE_RULES, STRIP_ORDER, skinPalm } from "./src/hand.js";
 
 const frontHands = Object.fromEntries(Object.entries(HANDS.front).map(([side, hand]) => [
   side,
@@ -14,7 +14,7 @@ const auxiliaryByFinger = Object.fromEntries(
 );
 
 const payload = {
-  version: 2,
+  version: 3,
   hands: {
     front: frontHands,
     back: HANDS.back,
@@ -32,6 +32,15 @@ const payload = {
     bridgeHoleMargin: 8,
   },
   songHole: { x: 660, y: 268, rx: 26, ry: 12 },
+  // Optional labels (C9/C10) and the outlines they must stay clear of.
+  labelRules: LABEL_RULES,
+  bodyPaths: BODY_PATHS,
+  palmPaths: {
+    left: skinPalm(HANDS.front.left),
+    right: skinPalm(HANDS.front.right),
+    LT: skinPalm(HANDS.back.LT),
+    RT: skinPalm(HANDS.back.RT),
+  },
 };
 
 process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);

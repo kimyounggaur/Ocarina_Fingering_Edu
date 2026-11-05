@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { miniStripData } from "./src/hand.js";
+import { STRIP_ORDER, miniStripData } from "./src/hand.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const output = path.join(root, "out");
@@ -21,6 +21,24 @@ for (const filename of rootSvgs) {
   const source = await readFile(path.join(output, filename), "utf8");
   assert.doesNotMatch(source, /<filter\b/i, `${filename} must not use SVG filters`);
   assert.doesNotMatch(source, /<(mask|clipPath)\b/i, `${filename} must not use masks or clip paths`);
+  // Cards are standalone files (PDF, print, other renderers): colours must be concrete.
+  assert.doesNotMatch(source, /var\(--/, `${filename} must not depend on CSS variables`);
+}
+
+// Line look (the default): every hole carries its state, so the drawn disc can be audited.
+const lineLook = process.env.OCARINA_LOOK !== "color";
+if (lineLook) {
+  for (const note of notes) {
+    const source = await readFile(path.join(output, `note_${note.id}.svg`), "utf8");
+    for (const id of STRIP_ORDER) {
+      const expected = (note.half || []).includes(id)
+        ? "half"
+        : note.closed.includes(id) ? "closed" : "open";
+      const marker = source.match(new RegExp(`data-hole="${id}" data-state="(open|closed|half)"`));
+      assert.ok(marker, `${note.id}/${id} hole marker missing in the card`);
+      assert.equal(marker[1], expected, `${note.id}/${id} is drawn as ${marker[1]} but the note says ${expected}`);
+    }
+  }
 }
 
 for (const note of notes) {
@@ -46,4 +64,4 @@ assert.doesNotMatch(lowLaSharp, /data-bridge="R5"/);
 const highDoSharp = await readFile(path.join(output, "note_highDoS.svg"), "utf8");
 assert.match(highDoSharp, />½<\/text>/);
 
-console.log("OUTPUT AUDIT PASS · SVG 41 · chart.html 1 · filter/mask/clipPath 0");
+console.log(`OUTPUT AUDIT PASS · SVG 41 · chart.html 1 · filter/mask/clipPath 0 · css-var 0${lineLook ? " · hole states 240/240" : ""}`);

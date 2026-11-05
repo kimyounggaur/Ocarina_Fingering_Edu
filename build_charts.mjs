@@ -8,12 +8,14 @@ const output = path.join(root, "out");
 const notes = JSON.parse(await readFile(path.join(root, "src", "notes.json"), "utf8"));
 const naturalMidis = new Set([69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86, 88]);
 const naturalNotes = notes.filter((note) => naturalMidis.has(note.midi));
+// OCARINA_LOOK=color regenerates the previous painted-skin charts; the default is the line look.
+const look = process.env.OCARINA_LOOK === "color" ? "color" : "line";
 
 await mkdir(path.join(output, "ghost"), { recursive: true });
 
 for (const note of notes) {
-  await writeFile(path.join(output, `note_${note.id}.svg`), renderNoteCard(note), "utf8");
-  await writeFile(path.join(output, "ghost", `note_${note.id}.svg`), renderNoteCard(note, { ghost: true }), "utf8");
+  await writeFile(path.join(output, `note_${note.id}.svg`), renderNoteCard(note, { look }), "utf8");
+  await writeFile(path.join(output, "ghost", `note_${note.id}.svg`), renderNoteCard(note, { look, ghost: true }), "utf8");
 }
 
 function cardBody(svg) {
@@ -46,7 +48,7 @@ const cards = naturalNotes.map((note, index) => {
   const row = Math.floor(index / 3);
   const x = startX + column * (cardWidth + gapX);
   const y = startY + row * (cardHeight + gapY);
-  return `<svg x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" viewBox="0 0 460 400">${cardBody(renderNoteCard(note))}</svg>`;
+  return `<svg x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" viewBox="0 0 460 400">${cardBody(renderNoteCard(note, { look }))}</svg>`;
 }).join("");
 
 const poster = [
@@ -94,7 +96,7 @@ const chartHtml = `<!doctype html>
 await writeFile(path.join(output, "chart.html"), chartHtml, "utf8");
 
 const generated = 20 + 20 + 1;
-const doSize = Buffer.byteLength(renderNoteCard(notes.find((note) => note.id === "do")), "utf8");
-console.log(`Generated ${generated} SVG files + chart.html in ${output}`);
+const doSize = Buffer.byteLength(renderNoteCard(notes.find((note) => note.id === "do"), { look }), "utf8");
+console.log(`Generated ${generated} SVG files + chart.html in ${output} (look: ${look})`);
 console.log(`note_do.svg: ${doSize.toLocaleString()} bytes`);
 console.log(`PDF: python -c "import cairosvg; cairosvg.svg2pdf(url='out/poster_natural.svg', write_to='out/poster.pdf')"`);

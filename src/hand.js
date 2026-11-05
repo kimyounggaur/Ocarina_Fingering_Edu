@@ -27,6 +27,22 @@ export const SKIN_TONES = Object.freeze({
   light: { start: "#FBE7D4", end: "#F0CCAB" },
 });
 
+export const LOOKS = Object.freeze(["line", "color"]);
+
+/**
+ * "line" look: flat fills and one uniform ink outline, the visual grammar of the
+ * supplied fingering illustrations. Geometry (HOLES / HANDS / POSE_RULES) is shared
+ * with the "color" look, so verify_hand.py audits exactly what is drawn.
+ */
+export const LINE_LOOK = Object.freeze({
+  ink: COLORS.ink,
+  strokeWidth: 3.6, // 8px on a 1964px artboard = 0.41% of the 900-unit viewBox
+  creaseScale: 0.55,
+  nailScale: 0.6,
+  bodyFill: "#FFFFFF",
+  handFills: Object.freeze({ basic: "#FFF3E6", deep: "#DDB48E", light: "#FFFAF4" }),
+});
+
 export const HOLES = Object.freeze({
   L5: { id: "L5", x: 228, y: 150, r: 13, side: "L", view: "front" },
   L4: { id: "L4", x: 315, y: 126, r: 17, side: "L", view: "front" },
@@ -105,6 +121,54 @@ export const POSE_RULES = Object.freeze({
 
 const FRONT_HOLE_ORDER = ["L5", "L4", "L3", "L2", "LS", "R2", "R3", "R4", "R5", "RS"];
 export const STRIP_ORDER = Object.freeze(["LT", "RT", "L2", "L3", "L4", "L5", "LS", "R2", "R3", "R4", "R5", "RS"]);
+
+/** Names used by finger badges, tap captions and the hole strip. */
+export const FINGER_INFO = Object.freeze({
+  LT: { hand: "왼손", number: 1, name: "엄지" },
+  L2: { hand: "왼손", number: 2, name: "검지" },
+  L3: { hand: "왼손", number: 3, name: "중지" },
+  L4: { hand: "왼손", number: 4, name: "약지" },
+  L5: { hand: "왼손", number: 5, name: "새끼" },
+  RT: { hand: "오른손", number: 1, name: "엄지" },
+  R2: { hand: "오른손", number: 2, name: "검지" },
+  R3: { hand: "오른손", number: 3, name: "중지" },
+  R4: { hand: "오른손", number: 4, name: "약지" },
+  R5: { hand: "오른손", number: 5, name: "새끼" },
+});
+
+/**
+ * Placement of the optional labels (finger badges, hand names, song-hole label).
+ * dump_skeleton.mjs exports these so verify_hand.py can audit their clearance (C9/C10).
+ */
+export const LABEL_RULES = Object.freeze({
+  badge: { radius: 17, fontSize: 20, thumbScale: 1.35, offsetFinger: 24, offsetThumb: 56 },
+  handLabel: {
+    positions: {
+      left: { x: 78, y: -34, size: 24 },
+      right: { x: 846, y: 508, size: 24 },
+      LT: { x: 770, y: 508, size: 40 },
+      RT: { x: 150, y: 508, size: 40 },
+    },
+    text: { left: "왼손", right: "오른손", LT: "왼손 엄지", RT: "오른손 엄지" },
+  },
+  // The back view is drawn small, so its labels are larger in viewBox units.
+  edge: {
+    x: 830,
+    title: { text: "엣지", y: 204, size: 38 },
+    subtitle: { text: "노래구멍", y: 240, size: 30 },
+    leader: [[800, 258], [690, 268]],
+  },
+  ring: { change: 9, focus: 17 }, // concentric when a hole is both changed and focused
+  viewBox: {
+    front: { plain: "0 -70 900 610", labelled: "0 -88 900 628" },
+    back: { plain: "0 -24 900 546", labelled: "0 -24 900 546" },
+  },
+});
+
+export const BODY_PATHS = Object.freeze({
+  front: "M 150 120 C 150 70 250 56 350 60 C 470 64 600 92 720 130 C 800 156 858 196 862 232 C 862 256 828 270 770 274 C 660 282 520 288 410 296 C 320 302 250 300 206 296 L 196 330 C 194 360 150 364 132 352 C 116 340 116 300 138 286 C 150 278 156 250 150 224 C 132 200 120 160 150 120 Z",
+  back: "M 750 120 C 750 70 650 56 550 60 C 430 64 300 92 180 130 C 100 156 42 196 38 232 C 38 256 72 270 130 274 C 240 282 380 288 490 296 C 580 302 650 300 694 296 L 704 330 C 706 360 750 364 768 352 C 784 340 784 300 762 286 C 750 278 744 250 750 224 C 768 200 780 160 750 120 Z",
+});
 
 function allFingerEntries() {
   return [
@@ -185,10 +249,25 @@ function angleDelta(from, to) {
   return delta;
 }
 
-function darken(hex, amount = 0.15) {
+function hexParts(hex) {
   const value = hex.replace("#", "");
-  const parts = [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16));
+  return [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16));
+}
+
+function darken(hex, amount = 0.15) {
+  const parts = hexParts(hex);
   return `#${parts.map((part) => Math.round(part * (1 - amount)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function mixHex(from, to, amount) {
+  const a = hexParts(from);
+  const b = hexParts(to);
+  return `#${a.map((part, index) => Math.round(part + (b[index] - part) * amount).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function smoothstep(value) {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 function escapeXml(value) {
@@ -253,11 +332,15 @@ export function targetForPose(fingerDef, pose) {
   return point(hole.x, hole.y);
 }
 
-export function chainForPose(fingerDef, pose, bend) {
+function buildChain(fingerDef, pose, effectiveBend) {
   const target = targetForPose(fingerDef, pose);
-  const effectiveBend = POSE_RULES.outwardBendIds.includes(fingerDef.id) ? -bend : bend;
   const points = solveIK(fingerDef.mcp, target, fingerDef.L1, fingerDef.L2, effectiveBend);
   return { id: fingerDef.id, finger: fingerDef, pose, points, target, bend: effectiveBend };
+}
+
+export function chainForPose(fingerDef, pose, bend) {
+  const effectiveBend = POSE_RULES.outwardBendIds.includes(fingerDef.id) ? -bend : bend;
+  return buildChain(fingerDef, pose, effectiveBend);
 }
 
 export function applyNote(note) {
@@ -305,7 +388,37 @@ function smoothClosedPath(points) {
   return `${d} Z`;
 }
 
-export function skinFinger(chain, wBase, wTip) {
+function segmentCrossing(a, b, c, d) {
+  const r = sub(b, a);
+  const s = sub(d, c);
+  const denominator = r.x * s.y - r.y * s.x;
+  if (Math.abs(denominator) < 1e-9) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / denominator;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denominator;
+  return t > 0 && t < 1 && u > 0 && u < 1 ? add(a, mul(r, t)) : null;
+}
+
+// Replaces every self-crossing loop of an offset polyline by its crossing point.
+function removeLoops(points) {
+  let list = points;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    search: for (let i = 0; i < list.length - 1; i += 1) {
+      for (let j = i + 2; j < list.length - 1; j += 1) {
+        const hit = segmentCrossing(list[i], list[i + 1], list[j], list[j + 1]);
+        if (hit) {
+          list = [...list.slice(0, i + 1), hit, ...list.slice(j + 1)];
+          changed = true;
+          break search;
+        }
+      }
+    }
+  }
+  return list;
+}
+
+export function skinFinger(chain, wBase, wTip, options = {}) {
   const samples = [];
   const split = distance(chain[0], chain[1]) / (distance(chain[0], chain[1]) + distance(chain[1], chain[2]));
   const v1 = normalize(sub(chain[1], chain[0]));
@@ -339,10 +452,17 @@ export function skinFinger(chain, wBase, wTip) {
     cap.push(point(tip.x + Math.cos(angle) * padR, tip.y + Math.sin(angle) * padR));
   }
 
+  let leftSide = samples.map((sample) => sample.left);
+  let rightSide = samples.map((sample) => sample.right);
+  if (options.cleanInner) {
+    // A hairline outline exposes the small loop the inner offset forms at a tight bend.
+    if (turn > 0) leftSide = removeLoops(leftSide);
+    else if (turn < 0) rightSide = removeLoops(rightSide);
+  }
   const outline = [
-    ...samples.map((sample) => sample.left),
+    ...leftSide,
     ...cap,
-    ...samples.map((sample) => sample.right).reverse(),
+    ...rightSide.reverse(),
   ];
   return smoothClosedPath(outline);
 }
@@ -390,6 +510,55 @@ function skinPalette(skin = "basic") {
   };
 }
 
+function linePalette(skin = "basic", style = {}) {
+  const fill = LINE_LOOK.handFills[skin] || LINE_LOOK.handFills.basic;
+  return {
+    look: "line",
+    ink: LINE_LOOK.ink,
+    fill,
+    nailFill: mixHex(fill, "#FFFFFF", 0.45),
+    strokeWidth: LINE_LOOK.strokeWidth * (style.strokeScale || 1),
+  };
+}
+
+/**
+ * Normalises drawing options. The library default is the line look; "color" keeps the
+ * previous painted skin byte-for-byte (verified against the committed charts).
+ */
+function resolveStyle(opts = {}) {
+  const look = opts.look === "color" ? "color" : "line";
+  const holes = opts.holes === "real" || opts.holes === "ring" ? opts.holes : look === "line" ? "real" : "ring";
+  return {
+    look,
+    holes,
+    mirror: Boolean(opts.mirror),
+    numbers: Boolean(opts.numbers),
+    labels: Boolean(opts.labels),
+    changed: Array.isArray(opts.changed) ? opts.changed : [],
+    focus: typeof opts.focus === "string" ? opts.focus : null,
+    strokeScale: opts.strokeScale > 0 ? opts.strokeScale : 1,
+  };
+}
+
+function fingerDefOf(id) {
+  const entry = allFingerEntries().find(({ value }) => value.id === id);
+  return entry ? entry.value : null;
+}
+
+// Hand-name text sits on the hand colour; the pink is darkened so white digits and
+// small labels keep at least 4.5:1 contrast.
+const LEFT_TEXT = darken(COLORS.left, 0.14);
+const LABEL_INK = "#5F594F";
+
+function sideTextColor(side) {
+  return side === "L" ? LEFT_TEXT : COLORS.right;
+}
+
+// Text drawn inside a horizontally mirrored scene is flipped back around its anchor.
+function flipAttr(x, style) {
+  return style.mirror ? ` transform="translate(${fmt(2 * x)} 0) scale(-1 1)"` : "";
+}
+
 function rotatedEllipse(center, rx, ry, angle, attrs = "") {
   return `<ellipse cx="${fmt(center.x)}" cy="${fmt(center.y)}" rx="${fmt(rx)}" ry="${fmt(ry)}" transform="rotate(${fmt((angle * 180) / Math.PI)} ${fmt(center.x)} ${fmt(center.y)})" ${attrs}/>`;
 }
@@ -401,7 +570,9 @@ function lineAcross(center, normal, halfLength, attrs) {
 }
 
 function renderBridge(chain, palette) {
-  if (chain.pose !== "SLID") return "";
+  // In-flight chains carry a 0..1 `bridge` amount; static poses are all-or-nothing.
+  const amount = chain.bridge ?? (chain.pose === "SLID" ? 1 : 0);
+  if (amount <= 0.01) return "";
   const auxiliary = chain.id === "L2" ? HOLES.LS : HOLES.RS;
   const main = HOLES[chain.id];
   const center = point((main.x + auxiliary.x) / 2, (main.y + auxiliary.y) / 2);
@@ -410,7 +581,11 @@ function renderBridge(chain, palette) {
   const rx = length(axis) / 2 + largestHole + 14;
   const ry = Math.max(0.42 * ((chain.finger.wBase + chain.finger.wTip) / 2), largestHole + 8);
   const angle = angleOf(axis);
-  return rotatedEllipse(center, rx, ry, angle, `fill="${palette.end}" stroke="${palette.stroke}" stroke-width="2" opacity="1" data-bridge="${chain.id}"`);
+  const opacity = amount >= 0.99 ? "1" : String(fmt(amount));
+  if (palette.look === "line") {
+    return rotatedEllipse(center, rx, ry, angle, `fill="${palette.fill}" stroke="${palette.ink}" stroke-width="${fmt(palette.strokeWidth * 0.7)}" opacity="${opacity}" data-bridge="${chain.id}"`);
+  }
+  return rotatedEllipse(center, rx, ry, angle, `fill="${palette.end}" stroke="${palette.stroke}" stroke-width="2" opacity="${opacity}" data-bridge="${chain.id}"`);
 }
 
 function renderContact(chain, palette) {
@@ -418,7 +593,17 @@ function renderContact(chain, palette) {
   const tip = points[2];
   const angle = angleOf(sub(points[2], points[1]));
   const padR = finger.wTip / 2;
-  if (pose === "UP") {
+  // In-flight chains carry a 0..1 `contact` amount so the pressed-flesh pad fades in
+  // while the fingertip lands and out while it lifts; static poses are all-or-nothing.
+  const amount = chain.contact ?? (pose === "UP" ? 0 : 1);
+  if (palette.look === "line") {
+    if (amount <= 0.01) return "";
+    const rx = Math.max(padR, finger.hole.r + 3);
+    const ry = Math.max(padR * 0.85, finger.hole.r + 2);
+    const opacity = amount >= 0.99 ? "" : ` opacity="${fmt(amount)}"`;
+    return rotatedEllipse(tip, rx, ry, angle, `fill="${palette.fill}" stroke="${palette.ink}" stroke-width="${fmt(palette.strokeWidth * 0.6)}"${opacity}`);
+  }
+  if (amount <= 0.01) {
     const lift = add(tip, mul(normalize(sub(finger.hole, finger.mcp)), 6));
     return rotatedEllipse(lift, padR + 6, padR * 0.7, angle, `fill="${palette.shadow}" opacity="0.05"`);
   }
@@ -427,15 +612,52 @@ function renderContact(chain, palette) {
   // complete ceramic hole (plus a 2px print margin) remains covered.
   const ry = Math.max(padR * 0.85, finger.hole.r + 2);
   const sideColor = finger.side === "L" ? COLORS.left : COLORS.right;
-  return [
+  const pad = [
     rotatedEllipse(tip, rx + 9, ry + 7, angle, `fill="#6B4B33" opacity="0.06"`),
     rotatedEllipse(tip, rx + 4, ry + 3, angle, `fill="#6B4B33" opacity="0.12"`),
     rotatedEllipse(tip, rx, ry, angle, `fill="${palette.end}" stroke="${palette.stroke}" stroke-width="1.2"`),
     `<circle cx="${fmt(tip.x)}" cy="${fmt(tip.y)}" r="${fmt(finger.hole.r * 0.55)}" fill="${sideColor}" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.2"/>`,
   ].join("");
+  return amount >= 0.99 ? pad : `<g opacity="${fmt(amount)}">${pad}</g>`;
+}
+
+function nailRect(center, width, height, angle, attrs) {
+  return `<rect x="${fmt(center.x - width / 2)}" y="${fmt(center.y - height / 2)}" width="${fmt(width)}" height="${fmt(height)}" rx="${fmt(height * 0.42)}" transform="rotate(${fmt((angle * 180) / Math.PI)} ${fmt(center.x)} ${fmt(center.y)})" ${attrs}/>`;
+}
+
+function renderFingerLine(chain, palette) {
+  const { finger, points, pose } = chain;
+  const sw = palette.strokeWidth;
+  const path = skinFinger(points, finger.wBase, finger.wTip, { cleanInner: true });
+  const [mcp, pip, tip] = points;
+  const distal = normalize(sub(tip, pip));
+  const axis = normalize(sub(tip, mcp));
+  const axisNormal = point(-axis.y, axis.x);
+  const angle = angleOf(distal);
+  const nailLength = finger.wTip * 0.55;
+  const nailWidth = finger.wTip * 0.62;
+  const nailCenter = add(tip, mul(distal, -nailLength * 0.5));
+  const sideColor = finger.side === "L" ? COLORS.left : COLORS.right;
+  const press = chain.contact ?? (pose === "UP" ? 0 : 1);
+  const crease = (center, half, scale) => lineAcross(center, axisNormal, half, `fill="none" stroke="${palette.ink}" stroke-width="${fmt(sw * scale)}" stroke-linecap="round"`);
+  return [
+    `<g class="finger finger-${finger.id}" data-finger="${finger.id}" data-pose="${pose}">`,
+    `<path d="${path}" fill="${palette.fill}" stroke="${palette.ink}" stroke-width="${fmt(sw)}" stroke-linejoin="round"/>`,
+    crease(add(pip, mul(axis, -3)), finger.wBase * 0.19, LINE_LOOK.creaseScale),
+    crease(add(pip, mul(axis, 5)), finger.wBase * 0.14, LINE_LOOK.creaseScale * 0.9),
+    nailRect(nailCenter, nailLength, nailWidth, angle, `fill="${palette.nailFill}" stroke="${palette.ink}" stroke-width="${fmt(sw * LINE_LOOK.nailScale)}"`),
+    nailRect(nailCenter, nailLength * 0.72, nailWidth * 0.72, angle, `fill="none" stroke="${palette.ink}" stroke-width="${fmt(sw * 0.35)}"`),
+    // The coloured fingertip dot is the app's hand code (pink = left, charcoal = right);
+    // it appears only while the hole is covered, so a bare fingertip means "open".
+    press > 0.01
+      ? `<circle cx="${fmt(tip.x)}" cy="${fmt(tip.y)}" r="${fmt(Math.max(5, finger.hole.r * 0.5))}" fill="${sideColor}" fill-opacity="${fmt(press)}" stroke="${palette.fill}" stroke-width="1.6" stroke-opacity="${fmt(press)}"/>`
+      : "",
+    `</g>`,
+  ].join("");
 }
 
 function renderFinger(chain, gradientId, palette) {
+  if (palette.look === "line") return renderFingerLine(chain, palette);
   const { finger, points, pose } = chain;
   const path = skinFinger(points, finger.wBase, finger.wTip);
   const [mcp, pip, tip] = points;
@@ -466,8 +688,32 @@ function renderFinger(chain, gradientId, palette) {
   ].join("");
 }
 
+function renderBadges(chainList, style) {
+  const rule = LABEL_RULES.badge;
+  return `<g class="finger-badges">${chainList.map((chain) => {
+    const { finger } = chain;
+    const thumb = finger.id.endsWith("T");
+    const scale = thumb ? rule.thumbScale : 1;
+    const away = normalize(sub(finger.mcp, finger.hole));
+    const center = add(finger.mcp, mul(away, thumb ? rule.offsetThumb : rule.offsetFinger));
+    const fill = sideTextColor(finger.side);
+    const flip = style.mirror ? ' transform="scale(-1 1)"' : "";
+    const fontSize = fmt(rule.fontSize * scale);
+    return `<g class="finger-badge" data-badge="${finger.id}" transform="translate(${fmt(center.x)} ${fmt(center.y)})"><circle r="${fmt(rule.radius * scale)}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/><text class="badge-number" y="${fmt(rule.fontSize * scale * 0.35)}" text-anchor="middle" font-size="${fontSize}" font-weight="800" fill="#FFFFFF"${flip}>${FINGER_INFO[finger.id].number}</text></g>`;
+  }).join("")}</g>`;
+}
+
+function renderHandLabel(key, style) {
+  const rule = LABEL_RULES.handLabel;
+  const position = rule.positions[key];
+  if (!position) return "";
+  const color = key === "left" || key === "LT" ? LEFT_TEXT : COLORS.right;
+  return `<text class="hand-label" x="${position.x}" y="${position.y}" text-anchor="middle" font-size="${position.size}" font-weight="800" fill="${color}"${flipAttr(position.x, style)}>${rule.text[key]}</text>`;
+}
+
 export function renderHand(view, side, chains, opts = {}) {
-  const palette = skinPalette(opts.skin);
+  const style = resolveStyle(opts);
+  const palette = style.look === "line" ? linePalette(opts.skin, style) : skinPalette(opts.skin);
   const prefix = safeId(opts.prefix || `${view}-${side}`);
   const gradientId = `skin-${prefix}`;
   let hand;
@@ -492,6 +738,21 @@ export function renderHand(view, side, chains, opts = {}) {
   const cx = palmCenter.x / divisor;
   const cy = palmCenter.y / divisor;
   const opacity = opts.ghost ? 0.55 : 1;
+  const extras = [
+    style.numbers ? renderBadges(ordered, style) : "",
+    style.labels ? renderHandLabel(side, style) : "",
+  ].join("");
+  if (style.look === "line") {
+    return [
+      `<g class="hand hand-${side}" data-hand="${side}" opacity="${opacity}">`,
+      `<g class="bridges">${ordered.map((chain) => renderBridge(chain, palette)).join("")}</g>`,
+      `<g class="contacts">${ordered.map((chain) => renderContact(chain, palette)).join("")}</g>`,
+      `<path d="${palmPath}" fill="${palette.fill}" stroke="${palette.ink}" stroke-width="${fmt(palette.strokeWidth)}" stroke-linejoin="round"/>`,
+      ordered.map((chain) => renderFinger(chain, gradientId, palette)).join(""),
+      `</g>`,
+      extras,
+    ].join("");
+  }
   return [
     `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="${palette.start}"/><stop offset="1" stop-color="${palette.end}"/></linearGradient></defs>`,
     `<g class="hand hand-${side}" data-hand="${side}" opacity="${opacity}">`,
@@ -505,28 +766,68 @@ export function renderHand(view, side, chains, opts = {}) {
       : "",
     ordered.map((chain) => renderFinger(chain, gradientId, palette)).join(""),
     `</g>`,
+    extras,
   ].join("");
 }
 
-function holeMarkup(hole) {
+/**
+ * "real" holes follow the illustrations' convention: a hole that is open shows as a dark
+ * disc, a covered hole is hidden under its fingertip (only the rim remains) and a half
+ * hole is dark on the exposed side only.
+ */
+function realHoleMarkup(hole, status, style) {
+  const ink = LINE_LOOK.ink;
+  const data = `data-hole="${hole.id}" data-state="${status}"`;
+  if (status === "open") {
+    return `<circle cx="${hole.x}" cy="${hole.y}" r="${hole.r}" fill="${ink}" stroke="${COLORS.open}" stroke-width="${fmt(Math.max(1.6, hole.r * 0.14))}" ${data}/>`;
+  }
+  const rim = `<circle cx="${hole.x}" cy="${hole.y}" r="${hole.r}" fill="${COLORS.open}" stroke="${ink}" stroke-width="${fmt(LINE_LOOK.strokeWidth * style.strokeScale * 0.55)}" ${data}/>`;
+  if (status !== "half") return rim;
+  const finger = fingerDefOf(hole.id);
+  const exposed = finger ? normalize(sub(hole, finger.mcp)) : point(0, -1);
+  const across = point(-exposed.y, exposed.x);
+  const a = add(hole, mul(across, hole.r));
+  const b = add(hole, mul(across, -hole.r));
+  return `${rim}<path d="M ${fmt(a.x)} ${fmt(a.y)} A ${hole.r} ${hole.r} 0 0 0 ${fmt(b.x)} ${fmt(b.y)} Z" fill="${ink}"/>`;
+}
+
+function holeMarkup(hole, status = "open", style = null) {
+  if (style && style.holes === "real") return realHoleMarkup(hole, status, style);
   return `<circle cx="${hole.x}" cy="${hole.y}" r="${hole.r}" fill="${COLORS.open}" stroke="${COLORS.openStroke}" stroke-width="2.5" data-hole="${hole.id}"/>`;
 }
 
-function frontBody(prefix) {
+function frontBody(prefix, style = null) {
+  if (style && style.look === "line") {
+    const sw = LINE_LOOK.strokeWidth * style.strokeScale;
+    return [
+      `<path d="${BODY_PATHS.front}" fill="${LINE_LOOK.bodyFill}" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw)}" stroke-linejoin="round"/>`,
+      // strap loop
+      `<circle cx="118" cy="300" r="9" fill="none" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw * 0.7)}"/>`,
+      `<circle cx="118" cy="300" r="3" fill="none" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw * 0.5)}"/>`,
+    ].join("");
+  }
   const gradient = `clay-${safeId(prefix)}`;
   return [
     `<defs><linearGradient id="${gradient}" x1="0" y1="0" x2="0.15" y2="1"><stop offset="0" stop-color="${COLORS.clayTop}"/><stop offset="1" stop-color="${COLORS.clayBottom}"/></linearGradient></defs>`,
-    `<path d="M 150 120 C 150 70 250 56 350 60 C 470 64 600 92 720 130 C 800 156 858 196 862 232 C 862 256 828 270 770 274 C 660 282 520 288 410 296 C 320 302 250 300 206 296 L 196 330 C 194 360 150 364 132 352 C 116 340 116 300 138 286 C 150 278 156 250 150 224 C 132 200 120 160 150 120 Z" fill="url(#${gradient})" stroke="${COLORS.clayStroke}" stroke-width="3.5" stroke-linejoin="round"/>`,
+    `<path d="${BODY_PATHS.front}" fill="url(#${gradient})" stroke="${COLORS.clayStroke}" stroke-width="3.5" stroke-linejoin="round"/>`,
     `<ellipse cx="330" cy="120" rx="180" ry="34" fill="#FFFFFF" opacity="0.14"/>`,
     `<path d="M 196 305 Q 245 322 302 310" fill="none" stroke="#7B4225" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>`,
   ].join("");
 }
 
-function backBody(prefix) {
+function backBody(prefix, style = null) {
+  if (style && style.look === "line") {
+    const sw = LINE_LOOK.strokeWidth * style.strokeScale;
+    return [
+      `<path d="${BODY_PATHS.back}" fill="${LINE_LOOK.bodyFill}" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw)}" stroke-linejoin="round"/>`,
+      `<ellipse cx="660" cy="268" rx="26" ry="12" fill="${COLORS.open}" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw * 0.6)}"/>`,
+      `<path d="M 642 264 l 6 8 M 654 260 l 7 13 M 668 260 l 7 12" fill="none" stroke="${LINE_LOOK.ink}" stroke-width="${fmt(sw * 0.45)}" stroke-linecap="round" opacity="0.6"/>`,
+    ].join("");
+  }
   const gradient = `clay-${safeId(prefix)}`;
   return [
     `<defs><linearGradient id="${gradient}" x1="1" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="${COLORS.clayTop}"/><stop offset="1" stop-color="${COLORS.clayBottom}"/></linearGradient></defs>`,
-    `<path d="M 750 120 C 750 70 650 56 550 60 C 430 64 300 92 180 130 C 100 156 42 196 38 232 C 38 256 72 270 130 274 C 240 282 380 288 490 296 C 580 302 650 300 694 296 L 704 330 C 706 360 750 364 768 352 C 784 340 784 300 762 286 C 750 278 744 250 750 224 C 768 200 780 160 750 120 Z" fill="url(#${gradient})" stroke="${COLORS.clayStroke}" stroke-width="3.5" stroke-linejoin="round"/>`,
+    `<path d="${BODY_PATHS.back}" fill="url(#${gradient})" stroke="${COLORS.clayStroke}" stroke-width="3.5" stroke-linejoin="round"/>`,
     `<ellipse cx="560" cy="120" rx="180" ry="34" fill="#FFFFFF" opacity="0.14"/>`,
     `<ellipse cx="660" cy="268" rx="26" ry="12" fill="#E9E7E0" stroke="#6B7A66" stroke-width="2.5"/>`,
     `<path d="M 642 264 l 6 8 M 654 260 l 7 13 M 668 260 l 7 12" stroke="#6B7A66" stroke-width="2" opacity="0.55"/>`,
@@ -537,6 +838,19 @@ function statusOf(note, holeId) {
   if ((note.half || []).includes(holeId)) return "half";
   if ((note.closed || []).includes(holeId)) return "closed";
   return "open";
+}
+
+// While a fingertip is still on its way down, its hole keeps showing as open; it is only drawn
+// covered once the pad has (half) landed. Static scenes carry no `contact`/`bridge`, so they
+// always show the note's own state.
+function drawnHoleStatus(note, holeId, scene) {
+  const status = statusOf(note, holeId);
+  if (status === "open") return status;
+  const hole = HOLES[holeId];
+  const chain = scene && scene.chains ? scene.chains[hole.owner || hole.id] : null;
+  if (!chain) return status;
+  const amount = hole.owner ? chain.bridge : chain.contact;
+  return amount !== undefined && amount < 0.5 ? "open" : status;
 }
 
 function overlaySymbol(hole, status) {
@@ -555,47 +869,83 @@ function overlaySymbol(hole, status) {
   return `<circle cx="${hole.x}" cy="${hole.y}" r="${Math.max(7, hole.r * 0.62)}" fill="#FFFFFF" stroke="#77716A" stroke-width="2"/>`;
 }
 
+// Rings drawn on top of the scene: dashed = hole changed since the previous note,
+// solid = hole the learner tapped. pointer-events are off so they never steal a tap.
+function emphasisMarkup(view, style) {
+  const rings = [];
+  for (const id of style.changed) {
+    const hole = HOLES[id];
+    if (!hole || hole.view !== view) continue;
+    rings.push(`<circle class="change-ring" cx="${hole.x}" cy="${hole.y}" r="${hole.r + LABEL_RULES.ring.change}" fill="none" stroke="${COLORS.cobalt}" stroke-width="3.2" stroke-dasharray="7 6" stroke-linecap="round"/>`);
+  }
+  const focus = style.focus ? HOLES[style.focus] : null;
+  if (focus && focus.view === view) {
+    rings.push(`<circle class="focus-ring" cx="${focus.x}" cy="${focus.y}" r="${focus.r + LABEL_RULES.ring.focus}" fill="${COLORS.cobalt}" fill-opacity="0.12" stroke="${COLORS.cobalt}" stroke-width="4"/>`);
+  }
+  return rings.length ? `<g class="emphasis" pointer-events="none">${rings.join("")}</g>` : "";
+}
+
+function edgeLabel(style) {
+  const rule = LABEL_RULES.edge;
+  const [from, to] = rule.leader;
+  return `<g class="edge-label"><path d="M ${from[0]} ${from[1]} L ${to[0]} ${to[1]}" fill="none" stroke="${LABEL_INK}" stroke-width="2" stroke-linecap="round"/><text class="edge-title" x="${rule.x}" y="${rule.title.y}" text-anchor="middle" font-size="${rule.title.size}" font-weight="800" fill="${LABEL_INK}"${flipAttr(rule.x, style)}>${rule.title.text}</text><text class="edge-subtitle" x="${rule.x}" y="${rule.subtitle.y}" text-anchor="middle" font-size="${rule.subtitle.size}" font-weight="600" fill="${LABEL_INK}"${flipAttr(rule.x, style)}>${rule.subtitle.text}</text></g>`;
+}
+
+// Mirror view flips the whole scene around the viewBox centre; text flips back itself.
+function mirrorWrap(content, style) {
+  return style.mirror ? `<g class="mirrored" transform="translate(900 0) scale(-1 1)">${content}</g>` : content;
+}
+
 function frontSceneInner(note, opts, scene, prefix) {
+  const style = resolveStyle(opts);
   const overlays = opts.ghost
     ? FRONT_HOLE_ORDER.map((id) => overlaySymbol(HOLES[id], statusOf(note, id))).join("")
     : "";
-  return [
-    frontBody(`${prefix}-body`),
-    FRONT_HOLE_ORDER.map((id) => holeMarkup(HOLES[id])).join(""),
+  return mirrorWrap([
+    frontBody(`${prefix}-body`, style),
+    FRONT_HOLE_ORDER.map((id) => holeMarkup(HOLES[id], drawnHoleStatus(note, id, scene), style)).join(""),
     renderHand("front", "left", scene.chains, { ...opts, prefix: `${prefix}-left` }),
     renderHand("front", "right", scene.chains, { ...opts, prefix: `${prefix}-right` }),
+    emphasisMarkup("front", style),
     `<g class="ghost-overlay">${overlays}</g>`,
-  ].join("");
+  ].join(""), style);
 }
 
 function backSceneInner(note, opts, scene, prefix) {
+  const style = resolveStyle(opts);
   const overlays = opts.ghost
     ? ["RT", "LT"].map((id) => overlaySymbol(HOLES[id], statusOf(note, id))).join("")
     : "";
   const halfLabel = poseOf(note, "LT") === "HALF"
-    ? `<g aria-label="반홀"><circle cx="652" cy="155" r="18" fill="${COLORS.cobalt}"/><text x="652" y="162" text-anchor="middle" font-size="18" font-weight="800" fill="#FFFFFF" font-family="${FONT}">½</text></g>`
+    ? `<g aria-label="반홀"><circle cx="652" cy="155" r="18" fill="${COLORS.cobalt}"/><text x="652" y="162" text-anchor="middle" font-size="18" font-weight="800" fill="#FFFFFF" font-family="${FONT}"${flipAttr(652, style)}>½</text></g>`
     : "";
-  return [
-    backBody(`${prefix}-body`),
-    holeMarkup(HOLES.RT),
-    holeMarkup(HOLES.LT),
+  return mirrorWrap([
+    backBody(`${prefix}-body`, style),
+    holeMarkup(HOLES.RT, drawnHoleStatus(note, "RT", scene), style),
+    holeMarkup(HOLES.LT, drawnHoleStatus(note, "LT", scene), style),
     renderHand("back", "RT", scene.chains, { ...opts, prefix: `${prefix}-rt` }),
     renderHand("back", "LT", scene.chains, { ...opts, prefix: `${prefix}-lt` }),
     halfLabel,
+    style.labels ? edgeLabel(style) : "",
+    emphasisMarkup("back", style),
     `<g class="ghost-overlay">${overlays}</g>`,
-  ].join("");
+  ].join(""), style);
 }
 
 export function renderFrontSVG(note, opts = {}, providedScene = null) {
   const scene = providedScene || applyNote(note);
   const prefix = safeId(opts.prefix || `${note.id}-front`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -70 900 610" role="img" aria-label="${escapeXml(note.name)} 앞면 운지" preserveAspectRatio="xMidYMid meet" font-family="${FONT}"><title>${escapeXml(note.name)} 앞면 운지</title>${frontSceneInner(note, opts, scene, prefix)}</svg>`;
+  const style = resolveStyle(opts);
+  const viewBox = style.numbers ? LABEL_RULES.viewBox.front.labelled : LABEL_RULES.viewBox.front.plain;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${escapeXml(note.name)} 앞면 운지" preserveAspectRatio="xMidYMid meet" font-family="${FONT}"><title>${escapeXml(note.name)} 앞면 운지</title>${frontSceneInner(note, opts, scene, prefix)}</svg>`;
 }
 
 export function renderBackSVG(note, opts = {}, providedScene = null) {
   const scene = providedScene || applyNote(note);
   const prefix = safeId(opts.prefix || `${note.id}-back`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -24 900 546" role="img" aria-label="${escapeXml(note.name)} 뒷면 엄지 운지" preserveAspectRatio="xMidYMid meet" font-family="${FONT}"><title>${escapeXml(note.name)} 뒷면 엄지 운지</title>${backSceneInner(note, opts, scene, prefix)}</svg>`;
+  const style = resolveStyle(opts);
+  const viewBox = style.numbers ? LABEL_RULES.viewBox.back.labelled : LABEL_RULES.viewBox.back.plain;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${escapeXml(note.name)} 뒷면 엄지 운지" preserveAspectRatio="xMidYMid meet" font-family="${FONT}"><title>${escapeXml(note.name)} 뒷면 엄지 운지</title>${backSceneInner(note, opts, scene, prefix)}</svg>`;
 }
 
 function symbolFor(note, id) {
@@ -664,12 +1014,19 @@ function anglesFromChain(chain) {
   return [a1, a2];
 }
 
-function chainFromAngles(template, a1, a2, pose) {
+function chainFromAngles(template, a1, a2, pose, extra = {}) {
   const fingerDef = template.finger;
   const mcp = point(fingerDef.mcp.x, fingerDef.mcp.y);
   const pip = point(mcp.x + Math.cos(a1) * fingerDef.L1, mcp.y + Math.sin(a1) * fingerDef.L1);
   const tip = point(pip.x + Math.cos(a2) * fingerDef.L2, pip.y + Math.sin(a2) * fingerDef.L2);
-  return { ...template, pose, points: [mcp, pip, tip], target: tip };
+  return { ...template, pose, points: [mcp, pip, tip], target: tip, ...extra };
+}
+
+function mixAngles(from, to, amount) {
+  return [
+    from[0] + angleDelta(from[0], to[0]) * amount,
+    from[1] + angleDelta(from[1], to[1]) * amount,
+  ];
 }
 
 function easeOutBack(t) {
@@ -681,6 +1038,10 @@ function easeOutBack(t) {
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
+
+// Share of an UP → SLID landing spent placing the fingertip on the main hole before the
+// finger slides over its auxiliary hole (the "slide" is the whole point of those notes).
+const SLID_LAND_SHARE = 0.6;
 
 export function interpolateScene(fromScene, toScene, elapsed, slow = false) {
   const chains = {};
@@ -696,18 +1057,66 @@ export function interpolateScene(fromScene, toScene, elapsed, slow = false) {
     const duration = (pressing ? POSE_RULES.pressDuration : POSE_RULES.releaseDuration) * (slow ? 3 : 1);
     const raw = clamp(elapsed / duration, 0, 1);
     if (raw < 1) done = false;
-    const eased = pressing ? easeOutBack(raw) : easeOutCubic(raw);
     const fromAngles = anglesFromChain(from);
     const toAngles = anglesFromChain(to);
-    const a1 = fromAngles[0] + angleDelta(fromAngles[0], toAngles[0]) * eased;
-    const a2 = fromAngles[1] + angleDelta(fromAngles[1], toAngles[1]) * eased;
-    chains[id] = chainFromAngles(to, a1, a2, raw === 1 ? to.pose : from.pose);
+    const staged = to.pose === "SLID" && from.pose === "UP";
+    let angles;
+    if (staged) {
+      const land = anglesFromChain(buildChain(to.finger, "DOWN", to.bend));
+      angles = raw < SLID_LAND_SHARE
+        ? mixAngles(fromAngles, land, easeOutBack(raw / SLID_LAND_SHARE))
+        : mixAngles(land, toAngles, easeOutCubic((raw - SLID_LAND_SHARE) / (1 - SLID_LAND_SHARE)));
+    } else {
+      angles = mixAngles(fromAngles, toAngles, pressing ? easeOutBack(raw) : easeOutCubic(raw));
+    }
+    // contact = pressed-flesh pad visibility, bridge = auxiliary-hole bridge visibility.
+    const fromContact = from.pose === "UP" ? 0 : 1;
+    const toContact = to.pose === "UP" ? 0 : 1;
+    const contact = toContact > fromContact
+      ? smoothstep((raw - 0.5) / 0.5)
+      : toContact < fromContact ? 1 - smoothstep(raw / 0.45) : toContact;
+    const fromBridge = from.pose === "SLID" ? 1 : 0;
+    const toBridge = to.pose === "SLID" ? 1 : 0;
+    const bridge = toBridge > fromBridge
+      ? smoothstep(staged ? (raw - SLID_LAND_SHARE) / (1 - SLID_LAND_SHARE) : (raw - 0.4) / 0.6)
+      : toBridge < fromBridge ? 1 - smoothstep(raw / 0.5) : toBridge;
+    chains[id] = chainFromAngles(to, angles[0], angles[1], raw === 1 ? to.pose : from.pose, { contact, bridge });
   }
   return done ? { scene: toScene, done: true } : { scene: { ...toScene, chains }, done: false };
 }
 
 export function changedFingerIds(fromScene, toScene) {
   return Object.keys(toScene.chains).filter((id) => fromScene.chains[id]?.pose !== toScene.chains[id].pose);
+}
+
+/** State of one hole for a note: "open", "closed" or "half". */
+export function holeStatus(note, holeId) {
+  return statusOf(note, holeId);
+}
+
+/** Holes whose state (open / closed / half) differs between two notes, in strip order. */
+export function changedHoleIds(fromNote, toNote) {
+  if (!fromNote || !toNote) return [];
+  return STRIP_ORDER.filter((id) => statusOf(fromNote, id) !== statusOf(toNote, id));
+}
+
+/** Plain-language description of a hole for captions and tooltips. */
+export function describeHole(holeId) {
+  const hole = HOLES[holeId];
+  if (!hole) return null;
+  const fingerId = hole.owner || hole.id;
+  const info = FINGER_INFO[fingerId];
+  const auxiliary = Boolean(hole.owner);
+  return {
+    id: hole.id,
+    fingerId,
+    view: hole.view,
+    hand: info.hand,
+    number: info.number,
+    finger: info.name,
+    auxiliary,
+    label: `${info.hand} ${info.name}(${info.number}번)${auxiliary ? " 보조구멍" : ""}`,
+  };
 }
 
 export function selfCheckReport() {
