@@ -12,7 +12,10 @@
     "start": "vinext start",
     "charts": "node build_charts.mjs",
     "verify": "npm run charts && node dump_skeleton.mjs > skeleton.json && python verify_hand.py && node verify_outputs.mjs",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs",
+    "audio": "node render_audio.mjs",
+    "verify:audio": "node render_audio.mjs && python verify_audio.py",
+    "test:audio": "node --test tests/ocarina-synth.test.mjs",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/ocarina-synth.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"
   },

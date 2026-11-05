@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>ocarina audio render harness</title>
+</head>
+<body>
+<!--
+  Renders note events offline (OfflineAudioContext) with the real browser audio engine and hands the
+  samples back to render_audio.mjs. Engines:
+    new     src/ocarinaSynth.js (the app's voice)
+    legacy  the single sine + octave tone the app used before (copied verbatim from OcarinaTrainer.tsx)
+    fable5  the OcarinaSynth class inside the Fable5 prototype HTML (extracted as text, run unchanged)
+-->
+<script type="module">
+  import { OcarinaSynth } from "/src/ocarinaSynth.js";
+
+  function legacyPlay(ctx, midi, now) {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const overtone = ctx.createOscillator();
+    const overtoneGain = ctx.createGain();
+    const frequency = 440 * 2 ** ((midi - 69) / 12);
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    overtone.type = "sine";
+    overtone.frequency.value = frequency * 2;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.15, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+    overtoneGain.gain.setValueAtTime(0.0001, now);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.025, now + 0.025);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    oscillator.connect(gain).connect(ctx.destination);
+    overtone.connect(overtoneGain).connect(ctx.destination);
+    oscillator.start(now);
+    overtone.start(now);
+    oscillator.stop(now + 0.8);
+    overtone.stop(now + 0.55);
+  }
+
+  let fable5Factory = null;
+  async function loadFable5() {
+    if (fable5Factory) return fable5Factory;
+    const response = await fetch("/" + encodeURIComponent("오카리나_운지_모션_프로토타입(Fable5).html"));
+    const html = await response.text();
+    const start = html.indexOf("function OcarinaSynth(){");
+    const end = html.indexOf("var ocarinaSynth=new OcarinaSynth();");
+    if (start < 0 || end < 0) throw new Error("Fable5 OcarinaSynth not found");
+    fable5Factory = new Function("window", "setSoundState", `${html.slice(start, end)}; return OcarinaSynth;`);
+    return fable5Factory;
+  }
+
+  function toBase64(floats) {
+    const bytes = new Uint8Array(floats.buffer, floats.byteOffset, floats.byteLength);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
+
+  window.renderJob = async (job) => {
+    const sampleRate = job.sampleRate || 48000;
+    const ctx = new OfflineAudioContext(2, Math.ceil(job.seconds * sampleRate), sampleRate);
+    if (job.engine === "new") {
+      const synth = new OcarinaSynth({ ...(job.settings || {}), context: ctx });
+      for (const e of job.events) {
+        const voice = synth.play(e.midi, {
+          breath: e.breath, hold: e.hold, duration: e.duration, time: e.t, legato: e.legato, gain: e.gain,
+        });
+        if (e.hold && e.releaseAt !== undefined) synth.noteOff(voice, e.releaseAt);
+      }
+    } else if (job.engine === "legacy") {
+      for (const e of job.events) legacyPlay(ctx, e.midi, e.t);
+    } else if (job.engine === "fable5") {
+      const factory = await loadFable5();
+      const Synth = factory({ AudioContext: function () { return ctx; } }, () => {});
+      const synth = new Synth();
+      for (const e of job.events) synth.play(e.midi, e.breath, false);
+    } else {
+      throw new Error(`unknown engine ${job.engine}`);
+    }
+    const buffer = await ctx.startRendering();
+    return {
+      sampleRate,
+      length: buffer.length,
+      left: toBase64(buffer.getChannelData(0)),
+      right: toBase64(buffer.getChannelData(1)),
+    };
+  };
+  window.__ready = true;
+</script>
+</body>
+</html>

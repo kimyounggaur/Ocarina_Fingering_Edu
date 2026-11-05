@@ -389,6 +389,11 @@ kbd {
   transform: translateX(14px);
 }
 
+.toggle-control.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .skin-select {
   display: grid;
   gap: 8px;
@@ -406,6 +411,11 @@ kbd {
   background: #fcfaf7;
   color: var(--ink);
   cursor: pointer;
+}
+
+.skin-select select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .settings-subhead {

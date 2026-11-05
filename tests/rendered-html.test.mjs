@@ -43,6 +43,11 @@ test("ships the learning aids switched on, with their controls", async () => {
   for (const label of ["번호·이름 표시", "바뀐 구멍 표시", "좌우 반전", "그림 스타일", "피부톤"]) {
     assert.ok(html.includes(label), `missing control: ${label}`);
   }
+  // the ocarina voice: sound on by default, with its own switches (they are only enabled while the sound is on)
+  for (const label of ["음정 소리", "비브라토", "오카리나 음색", "소리 길이", "균형", "맑고 밝게", "따뜻하고 부드럽게", "짧게", "보통", "길게"]) {
+    assert.ok(html.includes(label), `missing sound control: ${label}`);
+  }
+  assert.doesNotMatch(html, /toggle-control is-disabled/, "the sound switches start enabled");
   assert.match(html, /손가락이나 아래 12칸을 눌러/);
   assert.match(html, /점선 원 = 직전 음에서 바뀐 구멍/);
   // the 12 hole cells are buttons (keyboard + touch), not decoration

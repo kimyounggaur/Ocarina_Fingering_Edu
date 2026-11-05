@@ -14,6 +14,7 @@ import {
   renderBackSVG,
   renderFrontSVG,
 } from "@/src/hand.js";
+import { DURATIONS, OcarinaSynth, VOICINGS } from "@/src/ocarinaSynth.js";
 
 type Note = (typeof notesJson)[number];
 type SkinTone = "basic" | "deep" | "light";
@@ -32,6 +33,10 @@ type RenderOptions = {
   focus?: string | null;
 };
 type RenderSvg = (note: Note, opts: RenderOptions, scene?: Scene) => string;
+type Voicing = keyof typeof VOICINGS;
+type SoundLength = keyof typeof DURATIONS;
+/** What the ocarina voice needs to know to play one note; a preview passes the value that just changed. */
+type SoundOptions = { sound: boolean; voicing: Voicing; vibrato: boolean; length: SoundLength };
 
 /** Everything that changes how the two SVG views are drawn (not which note is shown). */
 type ViewOptions = {
@@ -61,6 +66,9 @@ const DEFAULT_VIEW: ViewOptions = {
   focus: null,
 };
 const NO_HOLES: string[] = [];
+const VOICING_IDS = Object.keys(VOICINGS) as Voicing[];
+const LENGTH_IDS = Object.keys(DURATIONS) as SoundLength[];
+const LENGTH_TEXT: Record<SoundLength, string> = { short: "짧게", normal: "보통", long: "길게" };
 
 const STATUS_TEXT: Record<HoleStatus, string> = { open: "열림", closed: "막음", half: "반만 막음" };
 const POSE_TEXT: Record<string, string> = {
@@ -105,14 +113,16 @@ function Toggle({
   checked,
   label,
   onChange,
+  disabled = false,
 }: {
   checked: boolean;
   label: string;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className="toggle-control">
-      <input checked={checked} onChange={(event) => onChange(event.target.checked)} type="checkbox" />
+    <label className={`toggle-control${disabled ? " is-disabled" : ""}`}>
+      <input checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} type="checkbox" />
       <span className="toggle-track" aria-hidden="true"><i /></span>
       <span>{label}</span>
     </label>
@@ -240,6 +250,9 @@ export default function OcarinaTrainer() {
   const [focusHole, setFocusHole] = useState<string | null>(DEFAULT_VIEW.focus);
   const [slow, setSlow] = useState(false);
   const [sound, setSound] = useState(true);
+  const [voicing, setVoicing] = useState<Voicing>("balanced");
+  const [vibrato, setVibrato] = useState(true);
+  const [soundLength, setSoundLength] = useState<SoundLength>("normal");
   const [chromatic, setChromatic] = useState(true);
   const [pulse, setPulse] = useState(0);
   const initialNote = NOTES[3];
@@ -247,7 +260,8 @@ export default function OcarinaTrainer() {
   const [svgPair, setSvgPair] = useState(() => buildSvgPair(initialNote, initialScene, DEFAULT_VIEW));
   const sceneRef = useRef<Scene>(initialScene);
   const frameRef = useRef<number | null>(null);
-  const audioRef = useRef<AudioContext | null>(null);
+  // Created on the first note (a user gesture), so the AudioContext is allowed to start.
+  const synthRef = useRef<OcarinaSynth | null>(null);
   const selectedIndex = nav.index;
   const currentNote = NOTES[selectedIndex];
   const prevNote = nav.prev === null ? null : NOTES[nav.prev];
@@ -267,42 +281,40 @@ export default function OcarinaTrainer() {
     [ghost, skin, look, mirror, numbers, changedHoles, focusHole],
   );
 
-  const playTone = useCallback((midi: number) => {
-    if (!sound || typeof window === "undefined") return;
-    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const context = audioRef.current || new AudioContextClass();
-    audioRef.current = context;
-    const now = context.currentTime;
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const overtone = context.createOscillator();
-    const overtoneGain = context.createGain();
-    const frequency = 440 * 2 ** ((midi - 69) / 12);
-    oscillator.type = "sine";
-    oscillator.frequency.value = frequency;
-    overtone.type = "sine";
-    overtone.frequency.value = frequency * 2;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.15, now + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
-    overtoneGain.gain.setValueAtTime(0.0001, now);
-    overtoneGain.gain.exponentialRampToValueAtTime(0.025, now + 0.025);
-    overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-    oscillator.connect(gain).connect(context.destination);
-    overtone.connect(overtoneGain).connect(context.destination);
-    oscillator.start(now);
-    overtone.start(now);
-    oscillator.stop(now + 0.8);
-    overtone.stop(now + 0.55);
-  }, [sound]);
+  // One voice for the whole page: notes that follow each other within a moment slur (the way a breath
+  // carries from one fingering to the next), a repeated note is tongued again. `next` lets a settings
+  // change preview itself before React has re-rendered with the new value.
+  const playTone = useCallback((note: Note, next: Partial<SoundOptions> = {}) => {
+    const options: SoundOptions = { sound, voicing, vibrato, length: soundLength, ...next };
+    if (!options.sound || typeof window === "undefined") return;
+    const synth = (synthRef.current ??= new OcarinaSynth());
+    synth.setOptions({ voicing: options.voicing, vibrato: options.vibrato ? 1 : 0, length: options.length });
+    synth.play(note.midi, { breath: note.breath });
+  }, [sound, voicing, vibrato, soundLength]);
 
   const chooseNote = useCallback((index: number, withSound = true) => {
     const normalized = (index + NOTES.length) % NOTES.length;
     setNav((state) => (state.index === normalized ? state : { index: normalized, prev: state.index }));
     setPulse((value) => value + 1);
-    if (withSound) playTone(NOTES[normalized].midi);
+    if (withSound) playTone(NOTES[normalized]);
   }, [playTone]);
+
+  const changeSound = (checked: boolean) => {
+    setSound(checked);
+    playTone(currentNote, { sound: checked });
+  };
+  const changeVoicing = (value: Voicing) => {
+    setVoicing(value);
+    playTone(currentNote, { voicing: value });
+  };
+  const changeVibrato = (checked: boolean) => {
+    setVibrato(checked);
+    playTone(currentNote, { vibrato: checked });
+  };
+  const changeSoundLength = (value: SoundLength) => {
+    setSoundLength(value);
+    playTone(currentNote, { length: value });
+  };
 
   const toggleFocus = useCallback((holeId: string) => {
     setFocusHole((current) => (current === holeId ? null : holeId));
@@ -382,9 +394,22 @@ export default function OcarinaTrainer() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [chooseNote, selectedIndex]);
 
+  // Turning the sound off cuts a note that is still ringing; so does leaving the tab.
+  useEffect(() => {
+    if (!sound) synthRef.current?.stopAll();
+  }, [sound]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) synthRef.current?.stopAll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    void audioRef.current?.close();
+    void synthRef.current?.close();
   }, []);
 
   return (
@@ -424,7 +449,8 @@ export default function OcarinaTrainer() {
             <Toggle checked={chromatic} label="반음까지 보기" onChange={setChromatic} />
             <Toggle checked={ghost} label="고스트 운지" onChange={setGhost} />
             <Toggle checked={slow} label="느리게 움직임" onChange={setSlow} />
-            <Toggle checked={sound} label="음정 소리" onChange={setSound} />
+            <Toggle checked={sound} label="음정 소리" onChange={changeSound} />
+            <Toggle checked={vibrato} disabled={!sound} label="비브라토" onChange={changeVibrato} />
             <span className="settings-subhead">손 그림</span>
             <Toggle checked={numbers} label="번호·이름 표시" onChange={setNumbers} />
             <Toggle checked={showChanges} label="바뀐 구멍 표시" onChange={setShowChanges} />
@@ -444,6 +470,22 @@ export default function OcarinaTrainer() {
                 <option value="basic">기본</option>
                 <option value="deep">딥</option>
                 <option value="light">라이트</option>
+              </select>
+            </label>
+            <label className="skin-select">
+              <span>오카리나 음색</span>
+              <select disabled={!sound} value={voicing} onChange={(event) => changeVoicing(event.target.value as Voicing)}>
+                {VOICING_IDS.map((id) => (
+                  <option key={id} value={id}>{VOICINGS[id].label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="skin-select">
+              <span>소리 길이</span>
+              <select disabled={!sound} value={soundLength} onChange={(event) => changeSoundLength(event.target.value as SoundLength)}>
+                {LENGTH_IDS.map((id) => (
+                  <option key={id} value={id}>{LENGTH_TEXT[id]}</option>
+                ))}
               </select>
             </label>
           </div>

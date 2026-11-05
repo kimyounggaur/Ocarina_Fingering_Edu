@@ -41,3 +41,7 @@ next-env.d.ts
 /outputs/
 /work/
 /tmp/
+
+# python / typescript build caches
+__pycache__/
+*.tsbuildinfo
