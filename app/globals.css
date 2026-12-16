@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* 정적 오카리나 페이지(public/ocarina-3d)는 자체 CSS를 가지므로 Tailwind 스캔에서 제외 (8 MB base64 파일 스캔으로 빌드 시간 초과 방지) */
+@source not "../public/ocarina-3d";
 
 :root {
   --paper: #faf6ef;
